@@ -16,6 +16,8 @@
 
 https://github.com/user-attachments/assets/9618aa2b-7a1d-4df6-9a1a-6978d4adb518
 
+<p align="center"><sub>The video starts muted. Tap the speaker icon for sound.</sub></p>
+
 A free window manager for every Mac. Snap windows with a key or a drag, and on an ultrawide, pin
 your always-on apps to the edges. No ultrawide? Moorings anchors on your widest display instead.
 
