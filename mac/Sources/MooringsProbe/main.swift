@@ -265,6 +265,12 @@ if args.count == 3, args[1] == "--drags" {
     exit(MainActor.assumeIsolated { Drags.ask(seconds: seconds) })
 }
 
+// The --displays mode adds, arranges and takes away virtual displays on the commands it reads, for
+// the display scenarios.
+if args.count == 2, args[1] == "--displays" {
+    exit(MainActor.assumeIsolated { Displays.serve() })
+}
+
 MainActor.assumeIsolated {
     let probe = Probe()
     NSApplication.shared.delegate = probe
