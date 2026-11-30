@@ -119,6 +119,9 @@ public final class Engine {
     // fallback is why the choices init loaded are the defaults, nil when they are the saved ones;
     // start logs it once.
     private var fallback: String?
+    // lastHost is the host key the last display change saw, so screensChanged re-moors only when the
+    // host changed.
+    public private(set) var lastHost: String
 
     // actions applies window actions to the focused window.
     public private(set) lazy var actions = ActionRunner(engine: self, platform: platform, anchors: anchors)
@@ -166,6 +169,7 @@ public final class Engine {
         anchors = Anchors(choices: loaded.choices)
         fallback = loaded.fallback
         wasReady = platform.windows.ready
+        lastHost = Self.hostKey(platform.screens.current())
         _ = actions
         _ = organizer
         _ = workspaces
@@ -323,13 +327,36 @@ public final class Engine {
             passes.launching = t + Pace.launchSeconds
             passes.wake()
         case .screensChanged:
-            noteScreens()
-            anchors.screensChanged()
-            workspaces.screensChanged()
-            passes.wake()
+            screensChanged()
         case .appQuit, .wake:
             passes.wake()
         }
+    }
+
+    // screensChanged logs the displays, forgets where pins were placed so pins the change moved are
+    // placed again rather than released, tells the workspaces, which recall the one tied to a new set
+    // of displays once they settle, re-moors everything when the host changed, and wakes the passes.
+    // It reports whether the host changed. Every platform's display change comes through here.
+    @discardableResult
+    public func screensChanged() -> Bool {
+        noteScreens()
+        anchors.screensChanged()
+        workspaces.screensChanged()
+        let host = Self.hostKey(platform.screens.current())
+        let changed = host != lastHost
+        if changed {
+            lastHost = host
+            anchors.remoorNow()
+        }
+        passes.wake()
+        return changed
+    }
+
+    // hostKey names the host display by its frame in whole units, its kind and its scale, so a change
+    // of any is seen.
+    public static func hostKey(_ screens: Screens) -> String {
+        let frame = screens.hostFrame.map { "\(Int($0.x)) \(Int($0.y)) \(Int($0.w)) \(Int($0.h))" } ?? "none"
+        return "\(frame) \(screens.isUltrawide) \(screens.hostScale)"
     }
 
     // noteScreens logs one line for a screen change: the clock, the host, and each display's maker,

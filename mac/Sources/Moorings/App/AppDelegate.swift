@@ -81,9 +81,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     lazy var settings = SettingsWindow(app: self)
     // saveFailureTold is whether this launch has already told the owner a save failed.
     var saveFailureTold = false
-    // lastHost names the host display the last screen change saw, so screensChanged re-moors only
-    // when it changed.
-    var lastHost = ""
     // snap follows drags and snaps the dragged window to the zone under the cursor.
     lazy var snap = MacDrag(app: self)
     // platform is what the engine reads and drives on the Mac. A save shows the choices the menu bar
@@ -155,7 +152,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.addObserver(
             self, selector: #selector(screensChanged(_:)),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        lastHost = Self.hostKey(Screens.current())
         events.turned = { [weak self] in self?.showMark() }
         engine.observers.passed = { [weak self] _, _ in self?.showMark() }
         engine.observers.saveFailed = { [weak self] _ in self?.saveFailed() }
@@ -811,21 +807,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshShortcuts(front: app.map { $0.bundleIdentifier })
     }
 
-    // screensChanged places everything again when the host display changed, and says how to anchor
-    // an app when nothing is anchored yet.
+    // screensChanged says how to anchor an app when nothing is anchored yet. The engine hears the
+    // same change through its events and places everything again.
     @objc private func screensChanged(_ note: Notification) {
-        let screens = Screens.current()
-        let host = Self.hostKey(screens)
-        if host != lastHost {
-            lastHost = host
-            engine.anchors.remoorNow()
-            engine.wake()
-        }
-        hintAnchor(screens)
-    }
-
-    // hostKey names the host display by its frame and kind, so a change of either is seen.
-    static func hostKey(_ screens: Screens) -> String {
-        "\(String(describing: screens.hostFrame)) \(screens.isUltrawide)"
+        hintAnchor(Screens.current())
     }
 }
