@@ -153,8 +153,8 @@ extension MacHost {
         }
         guard let server = Self.server else { return false }
         let answer = server.attach(rig ?? DisplayRig("the host's own display", main: nil))
+        print("display server: \(rig?.name ?? "own display"): \(answer)")
         guard answer.hasPrefix("attached") else {
-            print("display server: \(answer)")
             return false
         }
         let want = rig.map { $0.panels.map(\.full) } ?? []
@@ -178,6 +178,8 @@ extension MacHost {
         Issue.record("\(why)")
         return
     }
+    // Unbuffered, so the lines written before a runner stops the run still reach its log.
+    setvbuf(stdout, nil, _IONBF, 0)
     _ = NSApplication.shared
     let store = Windows()
     let host = MacHost(store: store)
@@ -202,9 +204,6 @@ extension MacHost {
         for f in r.failures {
             print("  FAIL \(f)")
         }
-    }
-    for line in MacHost.server?.log ?? [] {
-        print("display server: \(line)")
     }
     print("Mac display \(report.summary)")
     if let dir = ProcessInfo.processInfo.environment["MOORINGS_REPORT_DIR"] {
