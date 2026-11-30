@@ -3,6 +3,24 @@ import Foundation
 // TileMode is a layout the tiler keeps the free windows of each display in as they come and go.
 public enum TileMode: String, CaseIterable, Codable, Sendable {
     case off, tall, wide, columns, rows, bsp
+    case tallRight = "tall-right"
+    case threeColumn = "three-column"
+    case widescreenTall = "widescreen-tall"
+    case twoPane = "two-pane"
+    case fullscreen
+
+    // label is the mode's name in the menu and the shortcut list.
+    public var label: String {
+        switch self {
+        case .off: "Tiling off"
+        case .bsp: "BSP layout"
+        case .tallRight: "Tall right layout"
+        case .threeColumn: "Three column layout"
+        case .widescreenTall: "Widescreen tall layout"
+        case .twoPane: "Two pane layout"
+        default: rawValue.capitalized + " layout"
+        }
+    }
 }
 
 // TileDirection is a way to look for a neighboring window.
@@ -95,14 +113,53 @@ public enum Tiling {
 
     // layout returns the frames of n windows in mode inside area, main window first, with gap points
     // around and between them. Tall puts the main window on the left at ratio of the width and
-    // stacks the rest on the right. Wide puts it on top and lines the rest up below. BSP gives each
-    // window half of what is left, split across the longer side.
+    // stacks the rest on the right, and tall right mirrors it. Wide puts it on top and lines the rest
+    // up below. BSP gives each window half of what is left, split across the longer side. Three
+    // column puts the main window in the middle at ratio of the width and stacks the rest in the side
+    // columns, right first. Widescreen tall puts the first two windows side by side in the main pane
+    // and stacks the rest on the right, the shape an ultrawide's channel suits. Two pane puts every
+    // window after the main one in the same second pane, front one showing, and fullscreen gives
+    // every window the whole area.
     public static func layout(_ mode: TileMode, _ area: Frame, _ n: Int, ratio: Double, gap: Double = 0) -> [Frame] {
         guard n > 0, mode != .off else { return [] }
         let inner = inset(area, gap)
         switch mode {
         case .off:
             return []
+        case .tallRight:
+            return layout(.tall, area, n, ratio: ratio, gap: gap).map { mirror($0, in: area) }
+        case .fullscreen:
+            return Array(repeating: inner, count: n)
+        case .twoPane:
+            if n == 1 {
+                return [inner]
+            }
+            let (main, rest) = split(inner, ratio, across: true, gap: gap)
+            return [main] + Array(repeating: rest, count: n - 1)
+        case .widescreenTall:
+            if n <= 2 {
+                return Tile.columns(area, n, gap: gap)
+            }
+            let (main, rest) = split(inner, ratio, across: true, gap: gap)
+            return Tile.columns(inset(main, -gap), 2, gap: gap) + Tile.rows(inset(rest, -gap), n - 2, gap: gap)
+        case .threeColumn:
+            if n <= 2 {
+                return layout(.tall, area, n, ratio: ratio, gap: gap)
+            }
+            let side = (max(0, inner.w - 2 * gap) * (1 - ratio) / 2).rounded()
+            let mid = inner.w - 2 * gap - 2 * side
+            let left = Frame(x: inner.x, y: inner.y, w: side, h: inner.h)
+            let middle = Frame(x: inner.x + side + gap, y: inner.y, w: mid, h: inner.h)
+            let right = Frame(x: middle.x + mid + gap, y: inner.y, w: side, h: inner.h)
+            let rights = n / 2
+            let lefts = n - 1 - rights
+            let r = Tile.rows(inset(right, -gap), rights, gap: gap)
+            let l = Tile.rows(inset(left, -gap), lefts, gap: gap)
+            var out = [middle]
+            for k in 0..<(n - 1) {
+                out.append(k % 2 == 0 ? r[k / 2] : l[k / 2])
+            }
+            return out
         case .columns:
             return Tile.columns(area, n, gap: gap)
         case .rows:
@@ -138,6 +195,11 @@ public enum Tiling {
         }
         let h = (max(0, f.h - gap) * share).rounded()
         return (Frame(x: f.x, y: f.y, w: f.w, h: h), Frame(x: f.x, y: f.y + h + gap, w: f.w, h: f.h - h - gap))
+    }
+
+    // mirror flips f left for right inside area.
+    static func mirror(_ f: Frame, in area: Frame) -> Frame {
+        Frame(x: area.x + area.x + area.w - f.x - f.w, y: f.y, w: f.w, h: f.h)
     }
 
     // inset returns f shrunk by d points on every side, or grown when d is negative.

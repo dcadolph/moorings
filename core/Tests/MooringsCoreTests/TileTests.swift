@@ -257,6 +257,29 @@ let tilingCases: [TilingCase] = [
     // Test 11: The ratio sets the main pane's share.
     TilingCase(Mode: .tall, Count: 2, Ratio: 0.6, WantFrames: [F(0, 0, 600, 800), F(600, 0, 400, 800)]),
     TilingCase(Mode: .wide, Count: 2, Ratio: 0.25, WantFrames: [F(0, 0, 1000, 200), F(0, 200, 1000, 600)]),
+    // Test 11a: Tall right mirrors tall, the main window on the right.
+    TilingCase(
+        Mode: .tallRight, Count: 3, WantFrames: [F(500, 0, 500, 800), F(0, 0, 500, 400), F(0, 400, 500, 400)]),
+    TilingCase(Mode: .tallRight, Count: 2, Ratio: 0.6, WantFrames: [F(400, 0, 600, 800), F(0, 0, 400, 800)]),
+    // Test 11b: Three column puts the main window in the middle and fills the right column first.
+    TilingCase(
+        Mode: .threeColumn, Count: 4,
+        WantFrames: [F(250, 0, 500, 800), F(750, 0, 250, 400), F(0, 0, 250, 800), F(750, 400, 250, 400)]),
+    TilingCase(
+        Mode: .threeColumn, Count: 3, Gap: 10,
+        WantFrames: [F(260, 10, 480, 780), F(750, 10, 240, 780), F(10, 10, 240, 780)]),
+    TilingCase(Mode: .threeColumn, Count: 2, WantFrames: [F(0, 0, 500, 800), F(500, 0, 500, 800)]),
+    // Test 11c: Widescreen tall puts two main windows side by side and stacks the rest on the right.
+    TilingCase(
+        Mode: .widescreenTall, Count: 4,
+        WantFrames: [F(0, 0, 250, 800), F(250, 0, 250, 800), F(500, 0, 500, 400), F(500, 400, 500, 400)]),
+    TilingCase(Mode: .widescreenTall, Count: 2, WantFrames: [F(0, 0, 500, 800), F(500, 0, 500, 800)]),
+    // Test 11d: Two pane shares the second pane, and fullscreen gives every window the whole area.
+    TilingCase(
+        Mode: .twoPane, Count: 3, WantFrames: [F(0, 0, 500, 800), F(500, 0, 500, 800), F(500, 0, 500, 800)]),
+    TilingCase(Mode: .twoPane, Count: 1, WantFrames: [tilingArea]),
+    TilingCase(Mode: .fullscreen, Count: 2, WantFrames: [tilingArea, tilingArea]),
+    TilingCase(Mode: .fullscreen, Count: 1, Gap: 10, WantFrames: [F(10, 10, 980, 780)]),
 ]
 
 @Test(arguments: tilingCases)
@@ -300,7 +323,11 @@ func testTilingLayout(test: TilingCase) {
     #expect(Tiling.direction("swap-left") == .left)
     #expect(Tiling.direction("focus-down") == .down)
     #expect(Tiling.direction("focus-next-window") == nil)
-    #expect(Tiling.next(.off) == .tall && Tiling.next(.bsp) == .tall && Tiling.next(.tall) == .wide)
+    #expect(Tiling.next(.off) == .tall && Tiling.next(.bsp) == .tallRight && Tiling.next(.tall) == .wide)
+    #expect(Tiling.next(.fullscreen) == .tall)
+    #expect(Tiling.mode("tiling-widescreen-tall") == .widescreenTall)
+    #expect(Keymaps.label("tiling-three-column") == "Three column layout")
+    #expect(Keymaps.label("tiling-fullscreen") == "Fullscreen layout")
     #expect(Tiling.resized(0.5, grow: false) == 0.45)
     #expect(Tiling.resized(0.8, grow: true) == 0.8)
     #expect(Tiling.resized(0.2, grow: false) == 0.2)

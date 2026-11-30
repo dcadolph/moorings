@@ -395,7 +395,7 @@ public enum Keymaps {
             return "Adjust strips"
         }
         if let mode = Tiling.mode(name) {
-            return mode == .off ? "Tiling off" : mode == .bsp ? "BSP layout" : mode.rawValue.capitalized + " layout"
+            return mode.label
         }
         if name.hasPrefix(Overlay.gridPrefix), let size = Overlay.gridSize(name, OverlayChoices()) {
             return "Grid \(size.cols) by \(size.rows)"
