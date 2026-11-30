@@ -54,8 +54,15 @@ func probeScenarios(_ opts: ProbeOptions) -> Int32 {
         }
     }
     app.mouse.start()
+    // The display scenarios get the tray's hidden window, which takes WM_DISPLAYCHANGE as the app's
+    // does, so a display change reaches the engine the way it does on a desk.
+    let tray = opts.displays ? Tray(app: app) : nil
+    if let tray {
+        print("tray: \(tray.show())")
+    }
     let list = opts.displays ? Scenarios.displays : Scenarios.all
     let results = Scenarios.run(app.engine, host: host, only: only, skew: opts.skew, from: list)
+    tray?.hide()
     app.mouse.stop()
     print("hook reinstalled: \(app.mouse.reinstalls)")
     app.hotkeys.unbind()
