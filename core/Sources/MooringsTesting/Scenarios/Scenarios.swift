@@ -365,12 +365,13 @@ public enum Scenarios {
         (.workspaces, "workspaces"), (.profiles, "profiles"), (.badge, "badge"), (.channelCycle, "channel cycle"),
     ]
 
-    // run runs every scenario named in only, every one when only is empty, on engine and host, and
+    // run runs every scenario of list named in only, every one when only is empty, on engine and host, and
     // returns each result. A scenario that needs a feature the engine lacks, or a window the host
     // cannot open, is skipped with the reason. The engine listens for window events while they run;
     // its observers and choices are put back after.
     public static func run(
-        _ engine: Engine, host: ScenarioHost, only: Set<String> = [], skew: Double = 0
+        _ engine: Engine, host: ScenarioHost, only: Set<String> = [], skew: Double = 0,
+        from list: [(name: String, needs: Engine.Features, run: @Sendable (Stage) -> Void)] = all
     ) -> [ScenarioResult] {
         let stage = Stage(engine: engine, host: host, skew: skew)
         let saved = stage.record()
@@ -383,7 +384,7 @@ public enum Scenarios {
             engine.anchors.choices = choices
         }
         var out: [ScenarioResult] = []
-        for (name, needs, scenario) in all where only.isEmpty || only.contains(name) {
+        for (name, needs, scenario) in list where only.isEmpty || only.contains(name) {
             let missing = featureNames.filter { needs.contains($0.0) && !engine.features.contains($0.0) }
             guard missing.isEmpty else {
                 let why = "needs " + missing.map(\.1).joined(separator: " and ")
@@ -408,7 +409,7 @@ public enum Scenarios {
 
     // unknown lists the names in only that name no scenario.
     public static func unknown(_ only: Set<String>) -> [String] {
-        only.subtracting(all.map(\.name)).sorted()
+        only.subtracting((all + displays).map(\.name)).sorted()
     }
 
     // seconds writes a span to the millisecond.

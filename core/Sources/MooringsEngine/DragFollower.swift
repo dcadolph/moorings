@@ -166,6 +166,7 @@ public final class DragFollower {
         reset()
         engine.tiler.mouseUp()
         guard moved, var w else { return }
+        engine.memory.dragged(w.id)
         guard let f = platform.windows.frame(w.id) else {
             trace.append("ended window \(w.id) unreadable")
             return

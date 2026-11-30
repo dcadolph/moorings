@@ -485,6 +485,9 @@ public final class Anchors {
     var castOff: Set<WindowID> = []
     // stashed holds the windows parked at a screen edge, which the channel never pulls back in.
     public var stashed: Set<WindowID> = []
+    // savedAt maps each window an action, an organize or a recall moved to when it last did, so the
+    // display memory leaves a window the owner placed while a display was away where it is.
+    public internal(set) var savedAt: [WindowID: Double] = [:]
     // bursts counts recent moves per window.
     var bursts: [WindowID: Burst] = [:]
     // holders maps each pinned bundle to its pin's holder, the window the menu and remoor name.
@@ -928,6 +931,7 @@ public final class Anchors {
         stashed.formIntersection(alive)
         saved = saved.filter { alive.contains($0.key) }
         parts = parts.filter { alive.contains($0.key) }
+        savedAt = savedAt.filter { alive.contains($0.key) }
     }
 
     // place returns a move of w to frame unless it is already there. A window that keeps moving
