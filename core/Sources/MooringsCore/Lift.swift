@@ -288,10 +288,11 @@ extension Anchors {
         placed = [:]
     }
 
-    // save records w's frame once, before Fill, Tidy or a window action first moves it, and adds it
-    // to the window's history on every move.
+    // save records w's frame once, before Fill, Tidy or a window action first moves it, adds it to
+    // the window's history on every move, and notes when it moved.
     public func save(_ w: WindowInfo) {
         history.record(w.id, from: w.frame)
+        savedAt[w.id] = now
         if saved[w.id] == nil {
             saved[w.id] = w.frame
         }

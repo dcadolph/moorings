@@ -20,6 +20,18 @@ public final class FakeHost: ContractHost {
     public var drag: DragFollower?
     // opened lists the windows the host opened.
     private var opened: [WindowID] = []
+    // returnsWindows is whether the fake system puts a window back on its display when that display
+    // comes back, as macOS often does and Windows does when it remembers the monitor. Both ways are
+    // run, since Moorings cannot know which a system will do.
+    public var returnsWindows = true
+    // started is the displays the host had before its first attach, nil until then.
+    private var started: Screens?
+    // names names each display now attached, in the order of the screens, so a display that only
+    // moved or changed size keeps its windows.
+    private var names: [String] = []
+    // exiled holds each window the system moved off a display that went away: that display's name and
+    // full frame, and the window's frame on it.
+    private var exiled: [WindowID: (name: String, display: Frame, frame: Frame)] = [:]
 
     // init builds a host on windows, clock and screens.
     public init(windows: FakeWindows, clock: FakeClock, screens: FakeScreens) {
@@ -70,6 +82,7 @@ public final class FakeHost: ContractHost {
             windows.close(id)
         }
         opened = []
+        exiled = [:]
     }
 
     // press hands the press to keys, when the host has them.
@@ -142,5 +155,52 @@ extension FakeHost: ScenarioHost {
         guard windows.frame(id) != nil else { return false }
         windows.nudge(id, to: frame)
         return true
+    }
+
+    // attach sets the displays to rig, or to the ones the host started with when rig is nil, the way
+    // a system does. The new displays come first. Each window on a display that is still attached
+    // moves with it, kept inside it when the display shrank. Each window on a display that went away
+    // moves to the main display at the same offset, kept inside it, and when returnsWindows is set it
+    // returns to where it sat once that display comes back. With no display left nothing moves. The
+    // screen change is heard last, after the moves.
+    public func attach(_ rig: DisplayRig?) -> Bool {
+        if started == nil {
+            started = source.screens
+            names = source.screens.full.indices.map { "start \($0)" }
+        }
+        let old = source.screens
+        let oldNames = names
+        let new = rig?.screens() ?? started!
+        names = rig.map { $0.panels.map(\.panel.name) } ?? started!.full.indices.map { "start \($0)" }
+        source.screens = new
+        for w in windows.windows where !w.minimized && exiled[w.id] == nil {
+            guard let i = old.index(w.frame) else { continue }
+            if let j = names.firstIndex(of: oldNames[i]) {
+                let moved = Self.carry(w.frame, from: old.full[i], to: new.full[j])
+                if moved != w.frame {
+                    windows.nudge(w.id, to: moved)
+                }
+                continue
+            }
+            exiled[w.id] = (oldNames[i], old.full[i], w.frame)
+            if let main = new.usable.first {
+                windows.nudge(w.id, to: Self.carry(w.frame, from: old.full[i], to: main))
+            }
+        }
+        for (id, e) in exiled.sorted(by: { $0.key < $1.key }) {
+            guard let j = names.firstIndex(of: e.name) else { continue }
+            exiled[id] = nil
+            if returnsWindows, windows.frame(id) != nil {
+                windows.nudge(id, to: Self.carry(e.frame, from: e.display, to: new.full[j]))
+            }
+        }
+        windows.onEvent?(.screensChanged)
+        return true
+    }
+
+    // carry moves f from display to the same offset from area's corner, shrunk to fit and kept inside.
+    static func carry(_ f: Frame, from display: Frame, to area: Frame) -> Frame {
+        let moved = Frame(x: area.x + f.x - display.x, y: area.y + max(0, f.y - display.y), w: f.w, h: f.h)
+        return Geometry.clamp(moved, area)
     }
 }

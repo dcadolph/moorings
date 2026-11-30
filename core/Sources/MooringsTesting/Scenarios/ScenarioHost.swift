@@ -17,6 +17,11 @@ public protocol ScenarioHost: ContractHost {
     // shot saves a picture of the screen under name and returns where it went, nil when the host
     // takes none.
     func shot(_ name: String) -> String?
+    // attach makes the attached displays the ones rig names, the way plugging and unplugging cables
+    // would, or puts back the displays the host started with when rig is nil. The system then moves
+    // the windows a gone display held, as it would. It reports whether the host could, and returns
+    // once the system reports the new displays.
+    func attach(_ rig: DisplayRig?) -> Bool
 }
 
 extension ScenarioHost {
@@ -28,5 +33,10 @@ extension ScenarioHost {
     // shot takes no picture.
     public func shot(_ name: String) -> String? {
         nil
+    }
+
+    // attach changes no display, for a host that cannot.
+    public func attach(_ rig: DisplayRig?) -> Bool {
+        false
     }
 }

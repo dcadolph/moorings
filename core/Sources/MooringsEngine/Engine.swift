@@ -130,6 +130,8 @@ public final class Engine {
     // workspaces saves and recalls workspaces, applies app rules and switches profiles.
     public private(set) lazy var workspaces = WorkspaceKeeper(
         engine: self, platform: platform, anchors: anchors, organizer: organizer, actions: actions)
+    // memory puts free windows back where they sat when a set of displays comes back.
+    public private(set) lazy var memory = DisplayMemory(platform: platform, anchors: anchors)
     // tiler keeps free windows in the tiling mode's layout.
     public private(set) lazy var tiler = Tiler(engine: self, platform: platform, anchors: anchors, organizer: organizer)
     // stasher parks windows at a screen edge.
@@ -154,9 +156,10 @@ public final class Engine {
     // channelCycle claims Control-Left and Control-Right while the front window fills the channel.
     public private(set) lazy var channelCycle = ChannelCycle(engine: self, platform: platform, anchors: anchors)
 
-    // init builds every engine object on platform, in the order above, with the routed actions in
-    // features and the platform's own actions in platformActions. The throw draws on throwViews,
-    // the platform's overlay and grid unless the root gives it views of its own.
+    // init builds every engine object on platform, in the order above with the display memory last,
+    // with the routed actions in features and the platform's own actions in platformActions. The
+    // throw draws on throwViews, the platform's overlay and grid unless the root gives it views of its
+    // own.
     public init(
         platform: Platform, features: Features, platformActions: any PlatformActions = NoPlatformActions(),
         throwViews: ThrowViews? = nil
@@ -182,6 +185,7 @@ public final class Engine {
         _ = passes
         _ = badge
         _ = channelCycle
+        _ = memory
     }
 
     // start marks the launch, starts the events when the window store can act, binds the shortcuts,
@@ -335,13 +339,15 @@ public final class Engine {
 
     // screensChanged logs the displays, forgets where pins were placed so pins the change moved are
     // placed again rather than released, tells the workspaces, which recall the one tied to a new set
-    // of displays once they settle, re-moors everything when the host changed, and wakes the passes.
+    // of displays once they settle, and the display memory, which puts free windows back on a set it
+    // has seen, re-moors everything when the host changed, and wakes the passes.
     // It reports whether the host changed. Every platform's display change comes through here.
     @discardableResult
     public func screensChanged() -> Bool {
         noteScreens()
         anchors.screensChanged()
         workspaces.screensChanged()
+        memory.screensChanged()
         let host = Self.hostKey(platform.screens.current())
         let changed = host != lastHost
         if changed {
@@ -382,18 +388,21 @@ public final class Engine {
         platform.keys.bind(bindings.map.filter { actions.supports($0.key) })
     }
 
-    // passed runs the engine's part of each pass after the moves: the workspaces, the tiler and the
-    // channel cycle's claim.
+    // passed runs the engine's part of each pass after the moves: the workspaces, the display memory,
+    // the tiler and the channel cycle's claim.
     public func passed(_ scan: Scan, _ screens: Screens, _ held: Bool) {
         workspaces.seen(scan.windows, screens: screens)
+        memory.seen(scan.windows, screens: screens, held: held)
         tiler.pass(scan.windows, screens: screens, mouseHeld: held)
         channelCycle.sync(scan, screens: screens)
     }
 
-    // prune forgets the windows that are gone: the actions' last presses and the stashes.
+    // prune forgets the windows that are gone: the actions' last presses, the stashes and the display
+    // memory.
     public func prune(alive: Set<WindowID>) {
         actions.prune(alive: alive)
         stasher.prune(alive: alive)
+        memory.prune(alive: alive)
     }
 
     // offers reports whether the engine can run routed action name on this platform: the menu and
