@@ -115,11 +115,11 @@ Swish costs $16.
 
 ## Stay
 
-| Feature                              | Who has it | Moorings                                              | Check                                    |
-| ------------------------------------ | ---------- | ----------------------------------------------------- | ---------------------------------------- |
-| Window positions per set of displays | Stay       | yes                                                   | testWorkspacesSignature                  |
-| Restore on display change            | Stay       | yes                                                   | testWorkspacesMatch                      |
-| Automatic capture with no save step  | Stay       | partial: recall on any display change, after one save | testWorkspacesRecalling; live check owed |
+| Feature                              | Who has it | Moorings            | Check                                                                                                          |
+| ------------------------------------ | ---------- | ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Window positions per set of displays | Stay       | yes                 | testWorkspacesSignature                                                                                        |
+| Restore on display change            | Stay       | yes                 | testWorkspacesMatch                                                                                            |
+| Automatic capture with no save step  | Stay       | yes, display memory | testDisplayMemoryPutsBack, displayUltrawideUnplug and displaySleepWake on the fakes; Mac and Windows runs owed |
 
 ## Amethyst
 

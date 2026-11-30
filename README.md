@@ -390,6 +390,13 @@ right, above or below, with tiling on or off. Tiling actions have no keys until 
 
 ### Workspaces
 
+Display memory needs no workspace. Moorings remembers where every free window sat on each set of
+displays it has seen. When a set comes back, after a monitor is plugged in again or the displays
+wake, it waits a moment for the displays to settle and puts each free window back where it sat,
+including windows macOS moved to another screen while the display was gone. A window you dragged or
+placed with an action in the meantime stays where you put it. A workspace tied to that set, or one
+marked to come back on any display change, recalls in its place.
+
 Workspaces > Save workspace stores the slots, widths, heights and the frame of every free window
 under a name. Recall puts it back, matching windows by app and title. A window saved on a display
 that is no longer attached comes back on the main screen, in proportion to where it sat. Recall
