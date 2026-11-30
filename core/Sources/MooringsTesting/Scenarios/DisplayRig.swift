@@ -114,14 +114,17 @@ public struct DisplayRig: Equatable, Sendable, Codable {
     }
 
     // screens returns the rig as the system would report it: each full frame, and each usable frame
-    // below its bar, with the host picked by the same rule every platform uses.
-    public func screens(minAspect: Double = Layout.minAspect) -> Screens {
+    // below its bar, with the host picked by the same rule every platform uses. With pixels set the
+    // frames are read as pixels at each panel's scale, as Windows reports them, and in points
+    // otherwise, as the Mac does.
+    public func screens(minAspect: Double = Layout.minAspect, pixels: Bool = false) -> Screens {
         let all = panels
         let usable = all.enumerated().map { i, p in
             let bar = i == 0 || barsEverywhere ? p.panel.bar : 0
             return Frame(x: p.full.x, y: p.full.y + bar, w: p.full.w, h: p.full.h - bar)
         }
-        return Screens(full: all.map(\.full), usable: usable, minAspect: minAspect)
+        let scales = pixels ? all.map(\.panel.scale) : []
+        return Screens(full: all.map(\.full), usable: usable, minAspect: minAspect, scales: scales)
     }
 
     // full returns the full frame of the panel named name, nil when the rig has none.
@@ -157,5 +160,9 @@ public struct DisplayRig: Equatable, Sendable, Codable {
         .arzopa,
         DisplayRig("ultrawide scaled to 3840x1080", main: .ultrawideScaled),
         DisplayRig("3440x1440 ultrawide, Arzopa left", main: .ultrawide3440, [Placed(.arzopa, .left)]),
+        DisplayRig(
+            "ultrawide main at 125 percent, Arzopa right at 150 percent",
+            main: Panel("Samsung ultrawide", 5120, 1440, scale: 1.25),
+            [Placed(Panel("Arzopa portable", 1920, 1080, scale: 1.5), .right)]),
     ]
 }

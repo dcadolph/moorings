@@ -24,6 +24,9 @@ public final class FakeHost: ContractHost {
     // comes back, as macOS often does and Windows does when it remembers the monitor. Both ways are
     // run, since Moorings cannot know which a system will do.
     public var returnsWindows = true
+    // pixels makes the fake system report frames as pixels at each display's scale, as Windows does,
+    // in place of points, as the Mac does.
+    public var pixels = false
     // started is the displays the host had before its first attach, nil until then.
     private var started: Screens?
     // names names each display now attached, in the order of the screens, so a display that only
@@ -170,7 +173,7 @@ extension FakeHost: ScenarioHost {
         }
         let old = source.screens
         let oldNames = names
-        let new = rig?.screens() ?? started!
+        let new = rig?.screens(pixels: pixels) ?? started!
         names = rig.map { $0.panels.map(\.panel.name) } ?? started!.full.indices.map { "start \($0)" }
         source.screens = new
         for w in windows.windows where !w.minimized && exiled[w.id] == nil {

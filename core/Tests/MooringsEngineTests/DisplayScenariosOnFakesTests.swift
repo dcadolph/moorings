@@ -8,10 +8,13 @@ import Testing
 // runDisplays runs every display scenario on a fresh ScenarioRig whose fake system puts windows back
 // on a returning display when returns is set, prints each result's numbers and failures, writes the
 // report to MOORINGS_REPORT_DIR when it is set, and returns the report.
-private func runDisplays(returns: Bool) throws -> ScenarioReport {
+private func runDisplays(returns: Bool, pixels: Bool = false) throws -> ScenarioReport {
     let rig = ScenarioRig()
     rig.host.returnsWindows = returns
-    let host = "fakes, system " + (returns ? "returns windows" : "keeps windows where it moved them")
+    rig.host.pixels = pixels
+    let host =
+        "fakes, system " + (returns ? "returns windows" : "keeps windows where it moved them")
+        + (pixels ? ", frames in pixels" : "")
     let results = Scenarios.run(rig.engine, host: rig.host, from: Scenarios.displays)
     let report = ScenarioReport(host: host, results: results)
     for r in report.results {
@@ -21,7 +24,8 @@ private func runDisplays(returns: Bool) throws -> ScenarioReport {
         }
     }
     if let dir = ProcessInfo.processInfo.environment["MOORINGS_REPORT_DIR"] {
-        let out = URL(fileURLWithPath: dir).appendingPathComponent(returns ? "fakes-returns" : "fakes-keeps")
+        let out = URL(fileURLWithPath: dir).appendingPathComponent(
+            (returns ? "fakes-returns" : "fakes-keeps") + (pixels ? "-pixels" : ""))
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         try report.write(to: out)
     }
@@ -40,6 +44,14 @@ private func runDisplays(returns: Bool) throws -> ScenarioReport {
 // them, so Moorings alone brings them back.
 @Test func testDisplayScenariosSystemKeeps() throws {
     let report = try runDisplays(returns: false)
+    #expect(report.summary == "scenarios: \(Scenarios.displays.count) run, 0 failed")
+    #expect(report.failures.isEmpty, "\(report.failures)")
+}
+
+// Test 1a: Every display scenario passes on the fakes with frames in pixels at each display's scale,
+// as Windows reports them, with the system leaving windows where it moved them.
+@Test func testDisplayScenariosInPixels() throws {
+    let report = try runDisplays(returns: false, pixels: true)
     #expect(report.summary == "scenarios: \(Scenarios.displays.count) run, 0 failed")
     #expect(report.failures.isEmpty, "\(report.failures)")
 }

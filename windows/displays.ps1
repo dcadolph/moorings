@@ -1,8 +1,9 @@
 # displays.ps1 gives a hosted Windows runner the displays the display scenarios plug and unplug. With
 # -Install it adds the open source Virtual Display Driver with one monitor for each physical display a
 # rig can name, pinned by release and sha256 as windows-display.yml pins it. With -Rig it reads a
-# rig, a JSON list of displays with a name and a frame in pixels, the main display at 0,0, and makes
-# the desktop match it: each named monitor attached at its size and place, the main one primary, and
+# rig, a JSON list of displays with a name, a frame in pixels and a scale, the main display at 0,0,
+# and makes the desktop match it: each named monitor attached at its size, place and scaling, the main
+# one primary, and
 # every other monitor detached, which Windows treats as its cable coming out. An empty list puts back
 # the runner's own screen with the Samsung beside it. It exits 1 with the reason when Windows refuses.
 # It runs only on throwaway runners and never ships.
@@ -118,6 +119,96 @@ public static class Desk {
     // Apply makes every staged change take effect at once.
     public static int Apply() {
         return ChangeDisplaySettingsEx(null, IntPtr.Zero, IntPtr.Zero, 0, IntPtr.Zero);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct LUID { public uint LowPart; public int HighPart; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PATH_SOURCE { public LUID adapterId; public uint id; public uint modeInfoIdx; public uint statusFlags; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PATH_TARGET {
+        public LUID adapterId; public uint id; public uint modeInfoIdx; public int outputTechnology; public int rotation;
+        public int scaling; public uint refreshNumerator; public uint refreshDenominator; public int scanLineOrdering;
+        public int targetAvailable; public uint statusFlags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PATH_INFO { public PATH_SOURCE sourceInfo; public PATH_TARGET targetInfo; public uint flags; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MODE_INFO {
+        public int infoType; public uint id; public LUID adapterId;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 48)] public byte[] mode;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct HEADER { public int type; public uint size; public LUID adapterId; public uint id; }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct SOURCE_NAME { public HEADER header; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string gdiName; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DPI_GET { public HEADER header; public int minRel; public int curRel; public int maxRel; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DPI_SET { public HEADER header; public int rel; }
+
+    [DllImport("user32.dll")]
+    public static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+
+    [DllImport("user32.dll")]
+    public static extern int QueryDisplayConfig(uint flags, ref uint paths, [Out] PATH_INFO[] pathInfo, ref uint modes, [Out] MODE_INFO[] modeInfo, IntPtr topology);
+
+    [DllImport("user32.dll")]
+    public static extern int DisplayConfigGetDeviceInfo(ref SOURCE_NAME info);
+
+    [DllImport("user32.dll")]
+    public static extern int DisplayConfigGetDeviceInfo(ref DPI_GET info);
+
+    [DllImport("user32.dll")]
+    public static extern int DisplayConfigSetDeviceInfo(ref DPI_SET info);
+
+    // Percents lists the scalings Windows offers, in the order its relative steps count them.
+    public static readonly int[] Percents = { 100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500 };
+
+    // Scale sets the scaling of the active display with GDI name device to percent through the
+    // display configuration calls Settings uses, whose steps count from the display's recommended
+    // scaling. It returns 0 when it took, and why it did not otherwise.
+    public static string Scale(string device, int percent) {
+        uint np, nm;
+        if (GetDisplayConfigBufferSizes(2, out np, out nm) != 0) return "no buffer sizes";
+        var paths = new PATH_INFO[np];
+        var modes = new MODE_INFO[nm];
+        if (QueryDisplayConfig(2, ref np, paths, ref nm, modes, IntPtr.Zero) != 0) return "no display config";
+        int want = Array.IndexOf(Percents, percent);
+        if (want < 0) return "Windows offers no " + percent + " percent";
+        for (int i = 0; i < np; i++) {
+            var name = new SOURCE_NAME();
+            name.header.type = 1;
+            name.header.size = (uint)Marshal.SizeOf(name);
+            name.header.adapterId = paths[i].sourceInfo.adapterId;
+            name.header.id = paths[i].sourceInfo.id;
+            if (DisplayConfigGetDeviceInfo(ref name) != 0 || name.gdiName != device) continue;
+            var get = new DPI_GET();
+            get.header.type = -3;
+            get.header.size = (uint)Marshal.SizeOf(get);
+            get.header.adapterId = name.header.adapterId;
+            get.header.id = name.header.id;
+            if (DisplayConfigGetDeviceInfo(ref get) != 0) return "no scaling for " + device;
+            int rel = want - Math.Abs(get.minRel);
+            if (rel < get.minRel || rel > get.maxRel) return percent + " percent is outside " + device + "'s range";
+            var set = new DPI_SET();
+            set.header.type = -4;
+            set.header.size = (uint)Marshal.SizeOf(set);
+            set.header.adapterId = name.header.adapterId;
+            set.header.id = name.header.id;
+            set.rel = rel;
+            int r = DisplayConfigSetDeviceInfo(ref set);
+            return r == 0 ? "0" : "scaling refused: " + r;
+        }
+        return "no active display " + device;
     }
 }
 '@
@@ -261,4 +352,16 @@ foreach ($o in Own) {
 $a = [Desk]::Apply()
 Write-Host "  applied: $a"
 if ($failed.Count -gt 0 -or $a -ne 0) { Write-Host "Windows refused $($failed -join ', ')"; exit 1 }
+
+# Each display takes the scaling Windows offers nearest its panel's, once it is attached, and 100
+# percent when the rig names none.
+foreach ($d in $ordered) {
+    $k = [Array]::IndexOf($Names, $d.name)
+    $asked = if ($d.scale) { [double]$d.scale * 100 } else { 100 }
+    $percent = @([Desk]::Percents | Sort-Object { [Math]::Abs($_ - $asked) })[0]
+    $r = [Desk]::Scale($virtual[$k].DeviceName, $percent)
+    Write-Host "  $($virtual[$k].DeviceName) $($d.name) at $percent percent: $r"
+    if ($r -ne '0') { $failed += "$($d.name) at $percent percent" }
+}
+if ($failed.Count -gt 0) { Write-Host "Windows refused $($failed -join ', ')"; exit 1 }
 exit 0
