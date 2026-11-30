@@ -150,7 +150,7 @@ extension Scenarios {
     }
 
     // displaySleepWake sleeps the displays two ways, every display gone and only the externals gone
-    // with the laptop open, and proves nothing moves while no display is attached and every window is
+    // with the laptop open, the first only on a host that can take every display away, and proves nothing moves while no display is attached and every window is
     // back where it was after the wake.
     static func displaySleepWake(_ s: Stage) {
         let desk = DisplayRig(
@@ -163,7 +163,13 @@ extension Scenarios {
             guard s.attach(rig), let (pin, free) = s.pinAndFree() else { return }
             let was = (s.frame(pin.id), s.frame(free.id))
             s.hold(reactSeconds)
-            guard s.attach(asleep) else { return }
+            if asleep.main != nil {
+                guard s.attach(asleep) else { return }
+            } else if !s.host.attach(asleep) {
+                s.measure("\(step): not run, this host always keeps one display")
+                s.host.finish()
+                continue
+            }
             let k = s.moves.count
             s.hold(settleSeconds)
             if asleep.main == nil, s.movesSince(k, pin.id, free.id) > 0 {
