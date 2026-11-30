@@ -5,7 +5,8 @@ import MooringsCore
 import MooringsEngine
 import MooringsTesting
 
-// probeScenarios runs the shared scenarios named after --scenarios, every one when none is named, on
+// probeScenarios runs the shared scenarios named after --scenarios, every one when none is named, the
+// display scenarios in their place under --displays, on
 // the Win32 adapters against stand-in windows from this exe's stand probe or the browser --stand-in
 // names, with the mouse hook feeding drags to the engine as the app's loop does. Under --no-delta the
 // engine places without the border correction, the negative control. It writes report.json,
@@ -43,6 +44,7 @@ func probeScenarios(_ opts: ProbeOptions) -> Int32 {
     host.choices = file
     host.standIn = opts.standIn
     host.anyRefusing = opts.anyRefusing
+    host.displayScript = opts.displayScript
     if opts.standIn != nil {
         host.measureStandIn()
     }
@@ -52,7 +54,8 @@ func probeScenarios(_ opts: ProbeOptions) -> Int32 {
         }
     }
     app.mouse.start()
-    let results = Scenarios.run(app.engine, host: host, only: only, skew: opts.skew)
+    let list = opts.displays ? Scenarios.displays : Scenarios.all
+    let results = Scenarios.run(app.engine, host: host, only: only, skew: opts.skew, from: list)
     app.mouse.stop()
     print("hook reinstalled: \(app.mouse.reinstalls)")
     app.hotkeys.unbind()
@@ -81,7 +84,61 @@ func probeScenarios(_ opts: ProbeOptions) -> Int32 {
     return report.failures.isEmpty ? 0 : 1
 }
 
+// DisplayWant is one display the display script attaches: its name and its frame in pixels.
+private struct DisplayWant: Codable {
+    // name names the physical display, which picks the driver's monitor.
+    var name: String
+    // x is the left edge.
+    var x: Int
+    // y is the top edge.
+    var y: Int
+    // w is the width.
+    var w: Int
+    // h is the height.
+    var h: Int
+}
+
 extension WinHost: ScenarioHost {
+    // attach hands the rig to the display script, which attaches the Virtual Display Driver's monitor
+    // for each display the rig names at its size and place, the main one primary, and detaches every
+    // other monitor, then waits up to 10 s for Windows to list them. Each display is set at its size
+    // in points as pixels, at 100 percent. A rig with no display cannot be attached, since Windows
+    // keeps one, and nil puts back the runner's own screen.
+    func attach(_ rig: DisplayRig?) -> Bool {
+        guard let script = displayScript else { return false }
+        if let rig, rig.main == nil {
+            return false
+        }
+        let want = (rig?.panels ?? []).map {
+            DisplayWant(name: $0.panel.name, x: Int($0.full.x), y: Int($0.full.y), w: Int($0.full.w), h: Int($0.full.h))
+        }
+        let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("moorings-rig.json")
+        do {
+            try JSONEncoder().encode(want).write(to: file)
+        } catch {
+            print("displays: rig not written: \(error)")
+            return false
+        }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe")
+        p.arguments = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Rig", file.path]
+        do {
+            try p.run()
+        } catch {
+            print("displays: script not started: \(error)")
+            return false
+        }
+        p.waitUntilExit()
+        print("displays: \(rig?.name ?? "own screen"): script exit \(p.terminationStatus)")
+        guard p.terminationStatus == 0 else { return false }
+        let frames = Set(want.map { "\($0.x) \($0.y) \($0.w) \($0.h)" })
+        let listed = wait(until: now + 10) { frames.isEmpty || Set(screens().full.map(pixels)) == frames }
+        if !listed {
+            print("displays: Windows lists \(screens().full.map(pixels)), the rig asked \(frames.sorted())")
+        }
+        return listed
+    }
+
     // place moves the window with id to frame from outside the engine's store, with the border
     // correction the nudge probe uses, and reports whether the window was there to move.
     func place(_ id: WindowID, at frame: Frame) -> Bool {

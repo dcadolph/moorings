@@ -108,6 +108,11 @@ struct ProbeOptions {
     // standIn is the lowercased path of a browser the scenarios open in place of the stand probe's
     // window, nil for the stand probe.
     var standIn: String?
+    // displays makes the scenarios probe run the display scenarios in place of the others.
+    var displays = false
+    // displayScript is the path of displays.ps1, which attaches the rigs the display scenarios ask
+    // for, nil when the host changes no display.
+    var displayScript: String?
 
     // init parses args, the command line without the program name.
     init(_ args: [String]) throws {
@@ -187,6 +192,12 @@ struct ProbeOptions {
                 edit = true
             case "--any-refusing":
                 anyRefusing = true
+            case "--displays":
+                displays = true
+            case "--display-script":
+                guard let value = rest.popFirst() else { throw ProbeError.missingValue(flag) }
+                guard FileManager.default.fileExists(atPath: value) else { throw ProbeError.badValue(flag, value) }
+                displayScript = value
             case "--tie":
                 tie = true
             case "--launch":
