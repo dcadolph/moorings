@@ -401,6 +401,24 @@ public struct Point: Equatable, Sendable {
     }
 }
 
+// Divider is every window along one shared edge, by index: those that end at it and those that start
+// at it.
+public struct Divider: Equatable, Sendable {
+    // before lists the windows left of or above the edge.
+    public var before: [Int]
+    // after lists the windows right of or below the edge.
+    public var after: [Int]
+    // vertical reports whether the edge runs top to bottom, so a drag moves it left and right.
+    public var vertical: Bool
+
+    // init builds a divider of the windows before and after an edge.
+    public init(before: [Int], after: [Int], vertical: Bool) {
+        self.before = before
+        self.after = after
+        self.vertical = vertical
+    }
+}
+
 // SharedEdge is an edge two windows share that a drag moves for both: a sits left of or above b.
 public struct SharedEdge: Equatable, Sendable {
     // a is the index of the window left of or above the edge.
@@ -453,6 +471,69 @@ public enum SharedEdges {
             }
         }
         return nil
+    }
+
+    // divider returns every window along the shared edge under p: the pair find picks, then each
+    // other frame whose far or near edge lies on the same line and whose span along it joins the run
+    // the pair starts, so a row of columns or a grid's middle line moves as one, as Swish's divider
+    // does. Windows elsewhere on the same line, past a gap, stay out.
+    public static func divider(at p: Point, frames: [Frame]) -> Divider? {
+        guard let e = find(at: p, frames: frames) else { return nil }
+        let a = frames[e.a]
+        let b = frames[e.b]
+        let line = e.vertical ? (a.x + a.w + b.x) / 2 : (a.y + a.h + b.y) / 2
+        let end = { (f: Frame) in e.vertical ? f.x + f.w : f.y + f.h }
+        let start = { (f: Frame) in e.vertical ? f.x : f.y }
+        let span = { (f: Frame) in e.vertical ? (f.y, f.y + f.h) : (f.x, f.x + f.w) }
+        var before: Set = [e.a]
+        var after: Set = [e.b]
+        var lo = min(span(a).0, span(b).0)
+        var hi = max(span(a).1, span(b).1)
+        var grew = true
+        while grew {
+            grew = false
+            for (k, f) in frames.enumerated() where !before.contains(k) && !after.contains(k) {
+                let (s0, s1) = span(f)
+                guard s0 <= hi + touch, s1 >= lo - touch else { continue }
+                if abs(end(f) - line) <= touch {
+                    before.insert(k)
+                } else if abs(start(f) - line) <= touch {
+                    after.insert(k)
+                } else {
+                    continue
+                }
+                lo = min(lo, s0)
+                hi = max(hi, s1)
+                grew = true
+            }
+        }
+        return Divider(before: before.sorted(), after: after.sorted(), vertical: e.vertical)
+    }
+
+    // resize returns frames after the divider moved by delta points, right or down when positive:
+    // the windows before it grow or shrink at their far edge and the windows after it move their
+    // near edge, each keeping its other edges. No window on it gets narrower or shorter than minimum.
+    public static func resize(_ frames: [Frame], _ d: Divider, delta: Double) -> [Frame] {
+        let size = { (f: Frame) in d.vertical ? f.w : f.h }
+        let room = (
+            lo: d.before.map { minimum - size(frames[$0]) }.max() ?? -.infinity,
+            hi: d.after.map { size(frames[$0]) - minimum }.min() ?? .infinity
+        )
+        let step = min(max(delta, room.lo), room.hi)
+        var out = frames
+        for k in d.before {
+            if d.vertical { out[k].w += step } else { out[k].h += step }
+        }
+        for k in d.after {
+            if d.vertical {
+                out[k].x += step
+                out[k].w -= step
+            } else {
+                out[k].y += step
+                out[k].h -= step
+            }
+        }
+        return out
     }
 
     // resize returns a and b after the shared edge between them moved by delta points, right or

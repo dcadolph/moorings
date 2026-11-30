@@ -356,11 +356,11 @@ cells you want, or click one, and the window fills them. Arrow keys and Return w
 Escape or a click off the grid puts it away. Grid uses the size set in Settings > Behavior, and an
 action named like `grid:8x6` has its own.
 
-Settings > Behavior > Move and resize by hovering takes two sets of keys. Hold the move keys and
-the window under the pointer follows it, no click needed. Hold the resize keys and it grows and
-shrinks from its nearest corner. The same section takes keys for shared edge resize: hold them and
-drag the edge two side by side windows share, and both resize as one divider. All three are off
-until you pick keys, and anchored windows stay put.
+Settings > Behavior > Move and resize by hovering takes two sets of keys. Hold the move keys and the
+window under the pointer follows it, no click needed. Hold the resize keys and it grows and shrinks
+from its nearest corner. The same section takes keys for shared edge resize: hold them and drag an
+edge windows share, and every window along that line resizes as one divider, such as all four panes
+of a grid. All three are off until you pick keys, and anchored windows stay put.
 
 ### Stash
 

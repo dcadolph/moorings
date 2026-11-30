@@ -155,16 +155,12 @@ final class EdgeResizer {
     // Drag is a shared edge being moved: the two windows, their frames at the press, which way the
     // edge runs, and where the press was.
     struct Drag {
-        // a is the window left of or above the edge.
-        let a: WindowID
-        // b is the window right of or below the edge.
-        let b: WindowID
-        // fa is a's frame at the press.
-        let fa: Frame
-        // fb is b's frame at the press.
-        let fb: Frame
-        // vertical reports whether the edge runs top to bottom.
-        let vertical: Bool
+        // ids lists every window along the edge.
+        let ids: [WindowID]
+        // frames lists each window's frame at the press, in the same order.
+        let frames: [Frame]
+        // divider names the windows before and after the edge by their place in ids.
+        let divider: Divider
         // start is where the press was.
         let start: CGPoint
     }
@@ -185,9 +181,10 @@ final class EdgeResizer {
     var active: Bool { drag != nil }
 
     // pressed starts moving the shared edge under p when the edge resize keys are exactly the
-    // modifiers in flags, and reports whether it did, so the press is swallowed. Anchored, stashed,
-    // fullscreen windows and file panels never take part. The tiler learns the press holds both
-    // windows, so both float once the button comes up.
+    // modifiers in flags, and reports whether it did, so the press is swallowed. Every window along
+    // the edge's line moves with it, as a divider between panes. Anchored, stashed, fullscreen
+    // windows and file panels never take part. The tiler learns the press holds those windows, so
+    // they float once the button comes up.
     func pressed(_ p: CGPoint, flags: CGEventFlags) -> Bool {
         let anchors = app.engine.anchors
         guard !anchors.choices.paused, Hover.holds(Modifiers(flags: flags), anchors.choices.overlay.edgeResize) else {
@@ -197,13 +194,16 @@ final class EdgeResizer {
         let pool = scan.windows.filter {
             !$0.isFilePanel && !$0.isFullScreen && !anchors.pinned($0) && !anchors.stashed.contains($0.id)
         }
-        guard let e = SharedEdges.find(at: Point(x: p.x, y: p.y), frames: pool.map(\.frame)) else { return false }
-        let a = pool[e.a]
-        let b = pool[e.b]
-        anchors.save(a)
-        anchors.save(b)
-        drag = Drag(a: a.id, b: b.id, fa: a.frame, fb: b.frame, vertical: e.vertical, start: p)
-        app.engine.tiler.grab(a.id, b.id)
+        guard let d = SharedEdges.divider(at: Point(x: p.x, y: p.y), frames: pool.map(\.frame)) else { return false }
+        let along = (d.before + d.after).sorted().map { pool[$0] }
+        let place = Dictionary(uniqueKeysWithValues: (d.before + d.after).sorted().enumerated().map { ($1, $0) })
+        let divider = Divider(
+            before: d.before.compactMap { place[$0] }, after: d.after.compactMap { place[$0] }, vertical: d.vertical)
+        for w in along {
+            anchors.save(w)
+        }
+        drag = Drag(ids: along.map(\.id), frames: along.map(\.frame), divider: divider, start: p)
+        app.engine.tiler.grab(all: along.map(\.id))
         return true
     }
 
@@ -217,14 +217,14 @@ final class EdgeResizer {
         }
     }
 
-    // apply moves both windows for the pointer's last place.
+    // apply moves every window along the edge for the pointer's last place.
     private func apply() {
         guard let d = drag, let p = latest else { return }
         latest = nil
-        let delta = d.vertical ? p.x - d.start.x : p.y - d.start.y
-        let (fa, fb) = SharedEdges.resize(d.fa, d.fb, vertical: d.vertical, delta: delta)
-        app.windows.move(d.a, to: fa)
-        app.windows.move(d.b, to: fb)
+        let delta = d.divider.vertical ? p.x - d.start.x : p.y - d.start.y
+        for (id, f) in zip(d.ids, SharedEdges.resize(d.frames, d.divider, delta: delta)) {
+            app.windows.move(id, to: f)
+        }
     }
 
     // released applies the last place and ends the drag on the next main queue turn, outside the tap
