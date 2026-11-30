@@ -96,13 +96,15 @@ private struct DisplayWant: Codable {
     var w: Int
     // h is the height.
     var h: Int
+    // scale is the display's scaling, 1.5 for 150 percent.
+    var scale: Double
 }
 
 extension WinHost: ScenarioHost {
     // attach hands the rig to the display script, which attaches the Virtual Display Driver's monitor
     // for each display the rig names at its size and place, the main one primary, and detaches every
     // other monitor, then waits up to 10 s for Windows to list them. Each display is set at its size
-    // in points as pixels, at 100 percent. A rig with no display cannot be attached, since Windows
+    // in points as pixels, at its panel's scale. A rig with no display cannot be attached, since Windows
     // keeps one, and nil puts back the runner's own screen.
     func attach(_ rig: DisplayRig?) -> Bool {
         guard let script = displayScript else { return false }
@@ -110,7 +112,9 @@ extension WinHost: ScenarioHost {
             return false
         }
         let want = (rig?.panels ?? []).map {
-            DisplayWant(name: $0.panel.name, x: Int($0.full.x), y: Int($0.full.y), w: Int($0.full.w), h: Int($0.full.h))
+            DisplayWant(
+                name: $0.panel.name, x: Int($0.full.x), y: Int($0.full.y), w: Int($0.full.w), h: Int($0.full.h),
+                scale: $0.panel.scale)
         }
         let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("moorings-rig.json")
         do {
