@@ -175,6 +175,61 @@ public struct ScreenAreas: Equatable, Sendable {
 // Workspaces holds the pure parts of saved workspaces: display signatures, window matching and
 // fitting a saved frame to the displays.
 public enum Workspaces {
+    // DropZone is one saved window's place as shares of its display, the size and the snap area a
+    // workspace's drop zones add.
+    public struct DropZone: Equatable, Sendable {
+        // title names the size the zone gives.
+        public var title: String
+        // x is the left edge as a share of the display's width.
+        public var x: Double
+        // y is the top edge as a share of the display's height.
+        public var y: Double
+        // w is the width as a share of the display's width.
+        public var w: Double
+        // h is the height as a share of the display's height.
+        public var h: Double
+
+        // init builds a zone titled title at x, y of size w by h, as shares.
+        public init(title: String, x: Double, y: Double, w: Double, h: Double) {
+            self.title = title
+            self.x = x
+            self.y = y
+            self.w = w
+            self.h = h
+        }
+    }
+
+    // zonePrefix starts the title of every drop zone a workspace makes, before the zone's number.
+    public static func zonePrefix(_ name: String) -> String {
+        "\(name) zone "
+    }
+
+    // dropZones returns one zone for each window ws saved on its first display that is not an
+    // ultrawide and holds a saved window, in the order they were saved, as shares of that display's
+    // full frame, kept inside it. Custom snap areas apply off the ultrawide, so the zones come from
+    // a display they will work on. It returns none when every saved window sat on an ultrawide.
+    public static func dropZones(_ ws: Workspace, minAspect: Double = Layout.minAspect) -> [DropZone] {
+        let on = { (d: Frame, f: Frame) in
+            let cx = f.x + f.w / 2
+            let cy = f.y + f.h / 2
+            return cx >= d.x && cx < d.x + d.w && cy >= d.y && cy < d.y + d.h
+        }
+        guard
+            let display = ws.displays.first(where: { d in
+                d.h > 0 && d.w / d.h < minAspect && ws.windows.contains { on(d, $0.frame) }
+            })
+        else { return [] }
+        let share = { (v: Double) in min(1, max(0, v)) }
+        return ws.windows.filter { on(display, $0.frame) }.enumerated().map { k, saved in
+            let f = saved.frame
+            let x = share((f.x - display.x) / display.w)
+            let y = share((f.y - display.y) / display.h)
+            return DropZone(
+                title: zonePrefix(ws.name) + "\(k + 1)", x: x, y: y, w: min(share(f.w / display.w), 1 - x),
+                h: min(share(f.h / display.h), 1 - y))
+        }
+    }
+
     // signature names a display setup from its screens' full frames, the same whatever order the
     // screens come in.
     public static func signature(_ frames: [Frame]) -> String {

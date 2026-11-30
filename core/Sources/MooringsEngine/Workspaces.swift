@@ -217,6 +217,35 @@ public final class WorkspaceKeeper {
         engine.save()
     }
 
+    // makeDropZones replaces the drop zones workspace name made before with one custom size and one
+    // custom snap area for each window it saved off the ultrawide, so dropping a window on a zone
+    // gives it that window's place, says how many it made, and returns the count.
+    @discardableResult
+    public func makeDropZones(_ name: String) -> Int {
+        guard let ws = anchors.choices.workspaces[name] else { return 0 }
+        let zones = Workspaces.dropZones(ws)
+        let prefix = Workspaces.zonePrefix(name)
+        let sizePrefix = Keymaps.sizePrefix
+        anchors.choices.sizes.removeAll { $0.title.hasPrefix(prefix) }
+        anchors.choices.snapping.customAreas.removeAll { $0.action.hasPrefix(sizePrefix + prefix) }
+        for z in zones {
+            anchors.choices.sizes.append(StoredSize(title: z.title, x: z.x, y: z.y, w: z.w, h: z.h))
+            anchors.choices.snapping.customAreas.append(
+                CustomSnapArea(x: z.x, y: z.y, w: z.w, h: z.h, action: sizePrefix + z.title))
+        }
+        engine.save()
+        if zones.isEmpty {
+            platform.notifier.notify(
+                "No drop zones made",
+                "Every window \(name) saved sat on the ultrawide, where the strips keep their own zones.")
+        } else {
+            platform.notifier.notify(
+                "Made \(zones.count) drop zones from \(name)",
+                "Drag a window onto one to give it that place, on any display but the ultrawide.")
+        }
+        return zones.count
+    }
+
     // screensChanged recalls workspaces once the displays have stayed unchanged for settleSeconds, so
     // a wake or a flapping dock that sends a burst of changes recalls once: each change replaces the
     // wait the one before set.
