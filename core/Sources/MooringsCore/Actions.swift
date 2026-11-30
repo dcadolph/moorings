@@ -194,10 +194,20 @@ public enum Actions {
             return (Geometry.custom(area, spec, gap: gap), 1, name)
         }
         let minimum = (w: behavior.minimumWindowWidth, h: behavior.minimumWindowHeight)
+        let step = behavior.step
         if name == "larger" || name == "smaller" {
             return (Geometry.resize(area, cur, name == "larger" ? step : -step, gap: gap, minimum: minimum), 1, name)
         }
-        if let f = Geometry.shrink(name, area, cur, gap: gap, minimum: minimum) {
+        if let f = Geometry.shrink(name, area, cur, gap: gap, minimum: minimum, step: step) {
+            return (f, 1, name)
+        }
+        if let f = Geometry.larger(name, area, cur, gap: gap, step: step) {
+            return (f, 1, name)
+        }
+        if name == "almost-maximize" {
+            return (Geometry.almostMaximize(area, w: behavior.almost.w, h: behavior.almost.h), 1, name)
+        }
+        if !behavior.centeredDirectionalMove, let f = Geometry.edgeMove(name, area, cur, gap: gap) {
             return (f, 1, name)
         }
         if name.hasPrefix(sizePrefix) {

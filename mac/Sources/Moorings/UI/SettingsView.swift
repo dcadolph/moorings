@@ -690,6 +690,10 @@ struct SettingsView: View {
                 behaviorShare("Smallest height when shrinking", \.minimumWindowHeight)
                 behaviorStepper("Specified width", \.specifiedWidth, 100...10000, 10)
                 behaviorStepper("Specified height", \.specifiedHeight, 100...10000, 10)
+                behaviorShare("Almost maximize width", \.almostMaximizeWidth, Behaviors.shares)
+                behaviorShare("Almost maximize height", \.almostMaximizeHeight, Behaviors.shares)
+                behaviorStepper("Larger and smaller step", \.sizeStep, Behaviors.steps, 5)
+                behaviorToggle("Moves to an edge also center on the other axis", \.centeredDirectionalMove)
             }
             Section("Screen edge gaps") {
                 behaviorStepper("Top", \.screenEdgeGapTop, 0...200, 1)
@@ -889,13 +893,18 @@ struct SettingsView: View {
         }
     }
 
-    // behaviorShare edits the behavior choice at path as a share of the area, in steps of 5%.
-    private func behaviorShare(_ title: String, _ path: WritableKeyPath<Behaviors, Double>) -> some View {
+    // behaviorShare edits the behavior choice at path as a share of the area held in range, in steps
+    // of 5%.
+    private func behaviorShare(
+        _ title: String, _ path: WritableKeyPath<Behaviors, Double>, _ range: ClosedRange<Double> = 0.05...1
+    ) -> some View {
         Stepper(
             value: Binding(
                 get: { model.choices.behavior[keyPath: path] },
-                set: { v in model.change { $0.behavior[keyPath: path] = min(max(v, 0.05), 1) } }),
-            in: 0.05...1, step: 0.05
+                set: { v in
+                    model.change { $0.behavior[keyPath: path] = min(max(v, range.lowerBound), range.upperBound) }
+                }),
+            in: range, step: 0.05
         ) {
             Text("\(title): \(Int((model.choices.behavior[keyPath: path] * 100).rounded()))%")
         }

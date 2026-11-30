@@ -176,3 +176,19 @@ private func rectangleFixture() throws -> Data {
     #expect(!RectangleImport.hasLiveSettings(["SUEnableAutomaticChecks": true, "lastVersion": "93"]))
     #expect(RectangleImport.hasLiveSettings(["gapSize": Float(4)]))
 }
+
+// Swift only: Rectangle's almost-maximize shares, size offset and centered directional move carry
+// over with no warning.
+@Test func testRectangleImportTuning() {
+    let (c, w) = RectangleImport.apply(
+        shortcuts: [:],
+        defaults: [
+            "almostMaximizeWidth": .double(0.8), "almostMaximizeHeight": .float(0.7), "sizeOffset": .int(40),
+            "centeredDirectionalMove": .bool(false),
+        ], to: Choices())
+    #expect(w.isEmpty, "\(w)")
+    #expect(c.behavior.almostMaximizeWidth == 0.8)
+    #expect(abs(c.behavior.almostMaximizeHeight - 0.7) < 1e-6)
+    #expect(c.behavior.sizeStep == 40)
+    #expect(!c.behavior.centeredDirectionalMove)
+}

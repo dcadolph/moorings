@@ -405,18 +405,39 @@ public enum Geometry {
         return f
     }
 
-    // almost is the share of the area almost-maximize fills on each axis.
-    private static let almost = 0.9
+    // almost is the share of the area almost-maximize fills on each axis by default.
+    public static let almost = 0.9
+
+    // almostMaximize returns a frame w of area's width and h of its height, centered in it.
+    public static func almostMaximize(_ area: Frame, w share: Double = almost, h hshare: Double = almost) -> Frame {
+        let w = round(area.w * share)
+        let h = round(area.h * hshare)
+        return Frame(x: area.x + round((area.w - w) / 2), y: area.y + round((area.h - h) / 2), w: w, h: h)
+    }
+
+    // edgeMove returns where move-left, move-right, move-up or move-down puts a window at cur inside
+    // area without centering it on the other axis, nil for any other name.
+    public static func edgeMove(_ name: String, _ area: Frame, _ cur: Frame, gap: Double = 0) -> Frame? {
+        let dirs: [String: Direction] = ["move-left": .left, "move-right": .right, "move-up": .up, "move-down": .down]
+        guard let dir = dirs[name] else { return nil }
+        let a = inset(area, gap)
+        return push(clamp(cur, a), a, dir)
+    }
+
+    // larger returns the frame of larger-width or larger-height at step points, nil for any other name.
+    public static func larger(_ name: String, _ area: Frame, _ cur: Frame, gap: Double = 0, step: Double) -> Frame? {
+        switch name {
+        case "larger-width": axis(area, cur, gap, .horizontal) { grow($0, $1, $2, $3, step) }
+        case "larger-height": axis(area, cur, gap, .vertical) { grow($0, $1, $2, $3, step) }
+        default: nil
+        }
+    }
 
     // relative maps each action that depends on the window's own frame to the function that
     // computes it from the work area, the current frame and the gap.
     private static let relative: [String: @Sendable (Frame, Frame, Double) -> Frame] = [
         "maximize": { area, _, gap in inset(area, gap) },
-        "almost-maximize": { area, _, _ in
-            let w = round(area.w * almost)
-            let h = round(area.h * almost)
-            return Frame(x: area.x + round((area.w - w) / 2), y: area.y + round((area.h - h) / 2), w: w, h: h)
-        },
+        "almost-maximize": { area, _, _ in almostMaximize(area) },
         "maximize-height": { area, cur, gap in Frame(x: cur.x, y: area.y + gap, w: cur.w, h: area.h - 2 * gap) },
         "center": { area, cur, gap in center(inset(area, gap), cur) },
         "center-prominently": { area, cur, gap in
@@ -601,9 +622,10 @@ public enum Geometry {
     // shrink returns the frame of a one-axis shrink or halve action that stops at minimum, a share of
     // the area on each axis, or nil when name is not one of them.
     public static func shrink(
-        _ name: String, _ area: Frame, _ cur: Frame, gap: Double = 0, minimum: (w: Double, h: Double)
+        _ name: String, _ area: Frame, _ cur: Frame, gap: Double = 0, minimum: (w: Double, h: Double),
+        step size: Double = Actions.step
     ) -> Frame? {
-        let step = -Actions.step
+        let step = -size
         switch name {
         case "smaller-width":
             return axis(area, cur, gap, .horizontal) { grow($0, $1, $2, $3, step, minimum: minimum.w) }

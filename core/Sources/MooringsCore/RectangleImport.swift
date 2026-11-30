@@ -322,6 +322,10 @@ public enum RectangleImport {
             guard let i = v.integer, modes.indices.contains(i) else { return false }
             c.behavior.subsequentExecution = modes[i]
         case "repeatedMaximizeRestoresPrevious": return set(v, &c.behavior.repeatedMaximizeRestores)
+        case "almostMaximizeWidth": return set(v, &c.behavior.almostMaximizeWidth)
+        case "almostMaximizeHeight": return set(v, &c.behavior.almostMaximizeHeight)
+        case "sizeOffset": return set(v, &c.behavior.sizeStep)
+        case "centeredDirectionalMove": return set(v, &c.behavior.centeredDirectionalMove)
         case "centerHalfCycles": return setOptional(v, &c.behavior.centerHalfCycles)
         case "halvesPreserveOtherAxisSize": return set(v, &c.behavior.halvesPreserveOtherAxis)
         case "minimumWindowWidth": return set(v, &c.behavior.minimumWindowWidth)

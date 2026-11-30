@@ -33,11 +33,12 @@ each part.
 - Clicks on the red, yellow and green buttons, plain or with Shift, Option or Command, bound to
   actions. Unbound clicks keep the button's own behavior.
 - Shortcuts that switch off while an app you name is in front.
-- Behavior choices: repeat presses that cycle sizes,
-  traverse or cycle displays, cycle quadrants or switch sides, screen edge gaps, room for the
-  Stage Manager strip, Enhanced UI handling, a cursor that follows the window, a hidden menu bar
-  icon, display ordering, maximize again to restore, center half cycling, halves that keep the
-  other axis, and the smallest size a window shrinks to.
+- Behavior choices: repeat presses that cycle sizes, traverse or cycle displays, cycle quadrants or
+  switch sides, screen edge gaps, room for the Stage Manager strip, Enhanced UI handling, a cursor
+  that follows the window, a hidden menu bar icon, display ordering, maximize again to restore,
+  center half cycling, halves that keep the other axis, the smallest size a window shrinks to, how
+  much of the area almost maximize fills, how far larger and smaller step, and whether a move to an
+  edge centers on the other axis.
 - An experimental switch that slides windows into place instead of jumping, off by default.
 - Unsnap restore: dragging a placed window away gives it its earlier size back.
 - Double-click a title bar to maximize or restore, with apps you name left alone.
