@@ -106,6 +106,11 @@ each part.
 
 ## Workspaces
 
+- Display memory, with nothing to save: Moorings remembers where every free window sat on each set
+  of displays. Unplug the portable monitor or let the monitors sleep, plug back in or wake, and
+  every window goes back where it was, even when macOS piled it on another screen. A window you
+  moved yourself while a display was away stays where you put it, and a workspace tied to that set
+  recalls instead.
 - Save the slots, widths, heights and the frame of every free window on every display under a
   name, then recall it from the menu, a shortcut or a link.
 - Tie a workspace to a set of displays, and plugging into that setup recalls it. Mark one to come
