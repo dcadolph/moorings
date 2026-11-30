@@ -111,7 +111,7 @@ Swish costs $16.
 | 30 trackpad gestures on title bars, Dock and menu bar                        | Swish      | no (private API, owner call, unit 25 spike) | not applicable             |
 | Grid snapping by swipe, pinch to close or fullscreen, swipe down to minimize | Swish      | no (private API, owner call, unit 25 spike) | not applicable             |
 | Spaces by gesture                                                            | Swish      | no (private API, owner call, unit 25 spike) | not applicable             |
-| Divider drag that resizes several windows at once                            | Swish      | partial (two windows that share an edge)    | testSharedEdgeResize       |
+| Divider drag that resizes several windows at once                            | Swish      | yes, every window along the line            | testSharedEdgeDivider      |
 
 ## Stay
 

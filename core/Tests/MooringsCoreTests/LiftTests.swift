@@ -934,3 +934,26 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: slack, .rightTop
     #expect(world.moves[s] == moves)
     #expect(world.frame(s) == Frame(x: -184, y: 200, w: 3000, h: 600))
 }
+
+// Swift only: a divider takes every window along the grabbed line, a grid's four panes or a row of
+// stacked columns, moves them as one, stops at the smallest window's minimum, and leaves a window
+// on the same line past a gap alone.
+@Test func testSharedEdgeDivider() {
+    let grid = [F(0, 0, 500, 400), F(504, 0, 500, 400), F(0, 404, 500, 396), F(504, 404, 500, 396)]
+    let d = SharedEdges.divider(at: Point(x: 502, y: 200), frames: grid)
+    #expect(d == Divider(before: [0, 2], after: [1, 3], vertical: true))
+    let moved = SharedEdges.resize(grid, d!, delta: 100)
+    #expect(moved == [F(0, 0, 600, 400), F(604, 0, 400, 400), F(0, 404, 600, 396), F(604, 404, 400, 396)])
+    let far = SharedEdges.resize(grid, d!, delta: -1000)
+    #expect(far[0].w == SharedEdges.minimum && far[2].w == SharedEdges.minimum && far[1].x + far[1].w == 1004)
+    let rows = SharedEdges.divider(at: Point(x: 250, y: 402), frames: grid)
+    #expect(rows == Divider(before: [0, 1], after: [2, 3], vertical: false))
+    let apart = [F(0, 0, 500, 300), F(504, 0, 500, 300), F(0, 500, 500, 300), F(504, 500, 500, 300)]
+    let pair = SharedEdges.divider(at: Point(x: 502, y: 100), frames: apart)
+    #expect(pair == Divider(before: [0], after: [1], vertical: true))
+    let uneven = [F(0, 0, 500, 800), F(504, 0, 300, 400), F(504, 404, 200, 396)]
+    let u = SharedEdges.divider(at: Point(x: 502, y: 600), frames: uneven)!
+    #expect(u.before == [0] && u.after == [1, 2])
+    #expect(SharedEdges.resize(uneven, u, delta: 100)[2].w == SharedEdges.minimum)
+    #expect(SharedEdges.divider(at: Point(x: 2000, y: 100), frames: grid) == nil)
+}

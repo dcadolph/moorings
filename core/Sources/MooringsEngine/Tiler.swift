@@ -64,6 +64,11 @@ public final class Tiler {
 
     // grab records ids as the windows the press under way holds, as a drag of a shared edge holds two.
     public func grab(_ ids: WindowID...) {
+        grab(all: ids)
+    }
+
+    // grab marks every window in ids as held by the press, as the variadic grab does.
+    public func grab(all ids: [WindowID]) {
         held = Set(ids)
         heldAt = platform.clock.now
     }
