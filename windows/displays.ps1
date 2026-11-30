@@ -288,7 +288,9 @@ $modes
 }
 
 if (-not $Rig) { throw "give -Install or -Rig <file>" }
-$want = @(Get-Content $Rig -Raw | ConvertFrom-Json)
+# Windows PowerShell 5.1 passes a parsed JSON array down the pipe as one object, so unroll it here to
+# get one entry per display under 5.1 and 7 alike.
+$want = @((Get-Content $Rig -Raw | ConvertFrom-Json) | ForEach-Object { $_ })
 $virtual = Virtual
 if ($virtual.Count -lt $Names.Count) { Write-Host "the driver lists $($virtual.Count) monitors"; exit 1 }
 
