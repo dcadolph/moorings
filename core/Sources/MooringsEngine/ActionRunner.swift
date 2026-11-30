@@ -140,10 +140,26 @@ public final class ActionRunner {
             log("\(name): no focused window Moorings can move")
             return false
         }
+        if name == Actions.rememberSizeName {
+            return rememberSize(w)
+        }
         guard apply(name, to: w, screens: screens) else { return false }
         if anchors.choices.behavior.moveCursor, let f = platform.windows.frame(w.id) {
             platform.pointer.warp(Point(x: f.x + f.w / 2, y: f.y + f.h / 2))
         }
+        return true
+    }
+
+    // rememberSize makes w's size the specified size, saves it, and says so in a banner.
+    private func rememberSize(_ w: WindowInfo) -> Bool {
+        let width = w.frame.w.rounded()
+        let height = w.frame.h.rounded()
+        anchors.choices.behavior.specifiedWidth = width
+        anchors.choices.behavior.specifiedHeight = height
+        engine.save()
+        platform.notifier.notify(
+            "Specified size is \(Int(width)) by \(Int(height))",
+            "Specified size now gives the front window this size, centered.")
         return true
     }
 

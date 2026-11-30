@@ -728,3 +728,27 @@ private func pinRig() -> (EngineRig, WindowID, Frame) {
     #expect(Engine.hostKey(wide) == "0 25 3440 1415 true 1.5")
     #expect(Engine.hostKey(Screens(full: [], usable: [], host: nil, isUltrawide: false)) == "none false 1.0")
 }
+
+// Test 28: Remember size makes the front window's size the specified size, saves it and says so, and
+// Specified then gives another window that size.
+@Test func testEngineRememberSize() {
+    let notifier = FakeNotifier()
+    let windows = FakeWindows()
+    let screens = FakeScreens.ultrawide()
+    let clock = FakeClock(100)
+    let store = FakeStore()
+    let engine = newTestEngine(
+        newTestPlatform(windows: windows, screens: screens, clock: clock, notifier: notifier, store: store))
+    let pad = windows.add(bundle: "com.example.pad", frame: Frame(x: 1400, y: 300, w: 912, h: 640), focus: true)
+    #expect(engine.actions.supports(Actions.rememberSizeName))
+    #expect(engine.actions.run(Actions.rememberSizeName))
+    #expect(windows.frame(pad) == Frame(x: 1400, y: 300, w: 912, h: 640))
+    #expect(engine.anchors.choices.behavior.specifiedWidth == 912)
+    #expect(engine.anchors.choices.behavior.specifiedHeight == 640)
+    #expect(store.load().choices.behavior.specifiedWidth == 912)
+    #expect(notifier.notes.last?.title == "Specified size is 912 by 640", "\(notifier.notes)")
+    let other = windows.add(bundle: "com.example.other", frame: Frame(x: 200, y: 200, w: 500, h: 400), focus: true)
+    #expect(engine.actions.run("specified"))
+    #expect(windows.frame(other)?.w == 912 && windows.frame(other)?.h == 640)
+    #expect(Keymaps.known(Actions.rememberSizeName) && Keymaps.label(Actions.rememberSizeName) == "Remember size")
+}

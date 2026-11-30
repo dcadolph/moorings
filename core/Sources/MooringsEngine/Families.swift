@@ -52,7 +52,8 @@ extension ActionRunner {
             names: [
                 "maximize", "almost-maximize", "maximize-height", "center", "center-prominently", "larger",
                 "smaller", "move-left", "move-right", "move-up", "move-down", "move-top-left", "move-top-right",
-                "move-bottom-left", "move-bottom-right", "specified", "restore", "undo-move", "redo-move",
+                "move-bottom-left", "move-bottom-right", "specified", "remember-size", "restore", "undo-move",
+                "redo-move",
                 Overlay.gridName,
             ], groups: []),
         Family(
@@ -91,6 +92,8 @@ extension ActionRunner {
             + "keys and Return work too, and Escape puts the grid away.",
         "specified": "Size the front window to the specified size, 1680 by 1050 points unless changed, centered, "
             + "shrunk to fit.",
+        "remember-size": "Make the front window's size the specified size, so Specified size gives other "
+            + "windows the same size.",
         "restore": "Put the front window back where it was before moorings first moved it.",
         "undo-move": "Step the front window back to where it was before its last move by moorings, up to ten moves.",
         "redo-move": "Step the front window forward again after an undo.",

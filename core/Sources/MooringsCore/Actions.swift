@@ -71,6 +71,8 @@ public enum Actions {
 
     // specifiedName is the action that sizes a window to the behaviors' specified size, centered.
     public static let specifiedName = "specified"
+    // rememberSizeName is the action that makes the front window's size the specified size.
+    public static let rememberSizeName = "remember-size"
     // opposites maps each half to the half across from it.
     public static let opposites = [
         "left-half": "right-half", "right-half": "left-half", "top-half": "bottom-half", "bottom-half": "top-half",
