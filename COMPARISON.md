@@ -60,21 +60,21 @@ Rectangle is free and MIT licensed. The action list and the hidden preferences c
 
 Moom costs $15.
 
-| Feature                                                  | Who has it                  | Moorings                                                                           | Check                                          |
-| -------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------- |
-| Pop-up palette on the green button with up to 61 actions | Moom                        | yes, as a menu at the pointer by shortcut or mouse button, not on the green button | live 10-24                                     |
-| Saved layouts for an app's windows and recent windows    | Moom                        | yes                                                                                | testWorkspacesFitAndCodable                    |
-| Snap zones                                               | Moom                        | yes                                                                                | testSnapEdges                                  |
-| Drop zones from a saved layout                           | Moom                        | partial: custom areas drawn as shares, not made from a saved layout                | testSnapCustomAreas                            |
-| Chains of actions, in sequence or looped                 | Moom                        | yes                                                                                | testChainStepStops, testChainStepLoops         |
-| Hover move and resize with modifiers, no click           | Moom, Lasso                 | yes, keys picked in Settings > Behavior, resize from the nearest corner            | testHoverMode, testHoverFrame; live PASS 10-25 |
-| Keyboard grid controller                                 | Moom                        | yes, arrows under the held key, Return applies                                     | testOverlayGrid; live PASS 10-25               |
-| Folders in the menu                                      | Moom                        | no (fixed folders by family; actions are pinned or hidden instead)                 | not applicable                                 |
-| Per-action grid sizes                                    | Moom                        | yes, grid takes the set size and grid:8x6 its own                                  | testOverlayGridSize                            |
-| Use active window size                                   | Moom                        | yes, Remember size makes the front window's size the specified size                | testEngineRememberSize                         |
-| Display adjustment of layouts                            | Moom                        | yes                                                                                | testWorkspacesFitAndCodable                    |
-| Dock, menu bar or invisible app modes                    | Moom                        | no (menu bar only by design)                                                       | not applicable                                 |
-| Modifier drag to move or resize from anywhere            | Moom, BetterSnapTool, Lasso | yes, by hover: hold the keys and move, no click needed                             | testHoverMode, testHoverFrame; live PASS 10-25 |
+| Feature                                                  | Who has it                  | Moorings                                                                           | Check                                              |
+| -------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Pop-up palette on the green button with up to 61 actions | Moom                        | yes, as a menu at the pointer by shortcut or mouse button, not on the green button | live 10-24                                         |
+| Saved layouts for an app's windows and recent windows    | Moom                        | yes                                                                                | testWorkspacesFitAndCodable                        |
+| Snap zones                                               | Moom                        | yes                                                                                | testSnapEdges                                      |
+| Drop zones from a saved layout                           | Moom                        | yes, Make drop zones turns a workspace's windows into snap areas                   | testWorkspaceDropZones, testWorkspaceMakeDropZones |
+| Chains of actions, in sequence or looped                 | Moom                        | yes                                                                                | testChainStepStops, testChainStepLoops             |
+| Hover move and resize with modifiers, no click           | Moom, Lasso                 | yes, keys picked in Settings > Behavior, resize from the nearest corner            | testHoverMode, testHoverFrame; live PASS 10-25     |
+| Keyboard grid controller                                 | Moom                        | yes, arrows under the held key, Return applies                                     | testOverlayGrid; live PASS 10-25                   |
+| Folders in the menu                                      | Moom                        | no (fixed folders by family; actions are pinned or hidden instead)                 | not applicable                                     |
+| Per-action grid sizes                                    | Moom                        | yes, grid takes the set size and grid:8x6 its own                                  | testOverlayGridSize                                |
+| Use active window size                                   | Moom                        | yes, Remember size makes the front window's size the specified size                | testEngineRememberSize                             |
+| Display adjustment of layouts                            | Moom                        | yes                                                                                | testWorkspacesFitAndCodable                        |
+| Dock, menu bar or invisible app modes                    | Moom                        | no (menu bar only by design)                                                       | not applicable                                     |
+| Modifier drag to move or resize from anywhere            | Moom, BetterSnapTool, Lasso | yes, by hover: hold the keys and move, no click needed                             | testHoverMode, testHoverFrame; live PASS 10-25     |
 
 ## BetterSnapTool
 

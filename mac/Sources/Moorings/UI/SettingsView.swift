@@ -155,6 +155,13 @@ struct SettingsView: View {
                                 isOn: Binding(
                                     get: { ws.recallOnDisplayChange },
                                     set: { v in model.change { $0.workspaces[name]?.recallOnDisplayChange = v } }))
+                            Button("Make drop zones") {
+                                model.app.engine.workspaces.makeDropZones(name)
+                                model.reload()
+                            }
+                            .help(
+                                "Turn this workspace's windows off the ultrawide into snap areas, so a window "
+                                    + "dropped on one takes that window's place.")
                         }
                         .toggleStyle(.checkbox)
                     }

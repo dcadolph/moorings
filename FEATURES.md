@@ -82,7 +82,9 @@ each part.
 - The footprint's fill opacity, border width, color, fade and fade time are yours to set, and a
   haptic tap can mark each new zone.
 - Custom areas: any part of a display, as shares from 0 to 1, mapped to any action or size of
-  your own. They come before the edges, off the ultrawide.
+  your own. They come before the edges, off the ultrawide. Make drop zones, in Settings >
+  Workspaces, turns a workspace's windows off the ultrawide into areas, so a window dropped on one
+  takes that window's place.
 - The snap panel: pause for a moment while dragging and a row of targets appears above the
   pointer, each drawn as the part of the screen it fills. Drop the window on one to apply it.
   Pick and order the targets in Settings > Snapping. Off until you turn it on.

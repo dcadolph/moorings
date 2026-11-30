@@ -369,3 +369,52 @@ final class SplitRig {
     s.show(s.full)
     s.expectEdits("a toggle through the 16:9 share")
 }
+
+// Swift only: drop zones from a workspace come from its windows on the first display that is not an
+// ultrawide, as shares of that display, none when every window sat on the ultrawide.
+@Test func testWorkspaceDropZones() {
+    let wide = Frame(x: 0, y: 0, w: 5120, h: 1440)
+    let arzopa = Frame(x: 5120, y: 0, w: 1920, h: 1080)
+    let ws = Workspace(
+        name: "desk",
+        windows: [
+            SavedWindow(bundle: "a", title: "a", frame: Frame(x: 2000, y: 100, w: 900, h: 700)),
+            SavedWindow(bundle: "b", title: "b", frame: Frame(x: 5120, y: 0, w: 960, h: 1080)),
+            SavedWindow(bundle: "c", title: "c", frame: Frame(x: 6080, y: 540, w: 1000, h: 540)),
+        ], displays: [wide, arzopa])
+    let zones = Workspaces.dropZones(ws)
+    #expect(zones.map(\.title) == ["desk zone 1", "desk zone 2"])
+    #expect(zones.first == Workspaces.DropZone(title: "desk zone 1", x: 0, y: 0, w: 0.5, h: 1))
+    #expect(zones.last == Workspaces.DropZone(title: "desk zone 2", x: 0.5, y: 0.5, w: 0.5, h: 0.5))
+    var wideOnly = ws
+    wideOnly.windows = [ws.windows[0]]
+    #expect(Workspaces.dropZones(wideOnly).isEmpty)
+}
+
+// Swift only: making drop zones adds a size and a snap area per zone, replaces the ones the workspace
+// made before, says how many it made, and a drop on the Arzopa inside a zone picks that zone's size.
+@Test func testWorkspaceMakeDropZones() {
+    let notifier = FakeNotifier()
+    let windows = FakeWindows()
+    var c = Choices()
+    c.workspaces["desk"] = Workspace(
+        name: "desk",
+        windows: [
+            SavedWindow(bundle: "b", title: "b", frame: Frame(x: 5120, y: 0, w: 960, h: 1080)),
+            SavedWindow(bundle: "c", title: "c", frame: Frame(x: 6080, y: 540, w: 960, h: 540)),
+        ], displays: [Frame(x: 0, y: 0, w: 5120, h: 1440), Frame(x: 5120, y: 0, w: 1920, h: 1080)])
+    c.sizes = [StoredSize(title: "mine", w: 0.5)]
+    let engine = newTestEngine(
+        newTestPlatform(
+            windows: windows, screens: FakeScreens.ultrawide(), clock: FakeClock(100), notifier: notifier,
+            store: FakeStore(c)))
+    #expect(engine.workspaces.makeDropZones("desk") == 2)
+    #expect(engine.workspaces.makeDropZones("desk") == 2)
+    #expect(engine.anchors.choices.sizes.map(\.title) == ["mine", "desk zone 1", "desk zone 2"])
+    #expect(engine.anchors.choices.snapping.customAreas.count == 2)
+    #expect(notifier.notes.last?.title == "Made 2 drop zones from desk")
+    let arzopa = Frame(x: 5120, y: 0, w: 1920, h: 1080)
+    let zone = Snap.zone(SnapPoint(6500, 900), arzopa, snapping: engine.anchors.choices.snapping)
+    #expect(zone == "size:desk zone 2", "\(String(describing: zone))")
+    #expect(engine.workspaces.makeDropZones("nope") == 0)
+}

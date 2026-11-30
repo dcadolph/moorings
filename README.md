@@ -412,10 +412,13 @@ that is no longer attached comes back on the main screen, in proportion to where
 with these displays ties a workspace to the displays attached now, and plugging into that set
 recalls it.
 
-Settings > Workspaces has two switches per workspace. Open missing apps makes a recall open the
-apps it names that are not running and place their windows once they show. Recall on any display
-change brings it back whenever a display comes or goes. App rules, on the same tab, name an app
-and an action, and the app's first window goes there when it appears.
+Settings > Workspaces has two switches per workspace. Open missing apps makes a recall open the apps
+it names that are not running and place their windows once they show. Recall on any display change
+brings it back whenever a display comes or goes. Make drop zones turns the windows the workspace
+saved on a display other than the ultrawide into custom sizes with snap areas to match, so a window
+dropped on one takes that saved window's place. Making them again replaces the ones the workspace
+made before. App rules, on the same tab, name an app and an action, and the app's first window goes
+there when it appears.
 
 ### Profiles
 
