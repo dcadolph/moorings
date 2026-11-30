@@ -370,7 +370,8 @@ public enum Keymaps {
         special.contains(name) || organizeNames.contains(name) || windowNames.contains(name)
             || stashNames.contains(name) || Tiling.handles(name) || Actions.arrowNames.contains(name)
             || Actions.fillNames.contains(name)
-            || name == Actions.specifiedName || Actions.displayNames.contains(name)
+            || name == Actions.specifiedName || name == Actions.rememberSizeName
+            || Actions.displayNames.contains(name)
             || (name.hasPrefix(workspacePrefix) && name.count > workspacePrefix.count)
             || (name.hasPrefix(Profile.prefix) && name.count > Profile.prefix.count)
             || (name.hasPrefix(Chain.prefix) && name.count > Chain.prefix.count) || name == menuName

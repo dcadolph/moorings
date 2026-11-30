@@ -17,7 +17,8 @@ each part.
   keeping its far edge.
 - Front app windows: bring the next or previous window forward, minimize or close the front
   window, and minimize or close every other window of the app while anchored windows stay put.
-- Display one to nine, and a specified size of 1680 by 1050 points that you can change.
+- Display one to nine, and a specified size of 1680 by 1050 points that you can change. Remember
+  size makes the front window's size the specified size, so other windows can take it.
 - Larger, smaller, double and halve on one axis, each toward the edge you pick.
 - Fourths, sixths, eighths, ninths, twelfths, sixteenths, vertical thirds, sixths and eighths,
   corner thirds, almost maximize and center prominently in the Window folder, each ready for a

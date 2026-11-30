@@ -231,14 +231,14 @@ Window > Keymap switches to another preset, or to None to start from a blank sla
 sixteenths, vertical thirds, sixths and eighths, corner thirds, almost maximize, center
 prominently and the move actions have no key until you record one in Settings.
 
-Window > Displays sends the front window to display one through nine, counted left to
-right with a row of displays above another counted first. Specified sizes it to 1680 by 1050
-points unless you change it, centered and shrunk to fit. Window > One axis
-makes it wider, narrower, taller or shorter in 30 point steps, or doubles or halves one side
-toward the edge you pick. The side names such as `left-side` and `center-section` are aliases of
-the halves. On an anchored window, Maximize lifts it and Restore puts it back in its slot. Window >
-Ignore shortcuts in *app* turns the shortcuts off while that app is in front, so its own keys
-work.
+Window > Displays sends the front window to display one through nine, counted left to right with a
+row of displays above another counted first. Specified sizes it to 1680 by 1050 points unless you
+change it, centered and shrunk to fit, and Remember size makes the front window's size the specified
+size. Window > One axis makes it wider, narrower, taller or shorter in 30 point steps, or doubles or
+halves one side toward the edge you pick. The side names such as `left-side` and `center-section`
+are aliases of the halves. On an anchored window, Maximize lifts it and Restore puts it back in its
+slot. Window > Ignore shortcuts in *app* turns the shortcuts off while that app is in front, so its
+own keys work.
 
 Window > Size and move also moves the window to an edge, a corner or the center without resizing
 it. Undo move and Redo move step a window back through its last ten moves by Moorings and forward
