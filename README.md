@@ -324,6 +324,13 @@ Settings > Behavior sets each of these, and the JSON file Settings exports keeps
 - `screensOrderedByX` orders displays for the display actions: `y-then-min-x` (the default),
   `min-x` or `mid-x`.
 - `specifiedWidth` and `specifiedHeight` set the Specified size in points.
+- `almostMaximizeWidth` and `almostMaximizeHeight` (90% by default) are the share of the area Almost
+  maximize fills, from 30% to 100%. Import from Rectangle carries its own over.
+- `sizeStep` (30 points by default) is how far Larger, Smaller and the one-axis steps move each
+  edge. It stands in for Rectangle's `sizeOffset`.
+- `centeredDirectionalMove` (on by default) makes Move left, right, up and down also center the
+  window on the other axis. Off, a move keeps the other axis where it is, as Rectangle does by
+  default.
 - `repeatedMaximizeRestores` makes Maximize pressed again restore the window, while it still sits
   where that maximize put it.
 - `centerHalfCycles` steps Center half through 1/2, 2/3 and 1/3 on repeat presses, as the sides do.

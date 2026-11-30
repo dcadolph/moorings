@@ -442,3 +442,37 @@ let plain = ActionTarget(screens: [F(0, 0, 1000, 800)], areas: [F(0, 0, 1000, 80
     #expect(!Actions.keptMinimum(start: start, asked: asked, got: F(40, 40, 800, 652)))
     #expect(!Actions.keptMinimum(start: start, asked: asked, got: F(300, 40, 900, 652)))
 }
+
+// Swift only: Rectangle's hidden almost-maximize shares, size step and centered directional move
+// change the actions, the defaults keep the old frames, and values out of range are held in range.
+@Test func testRectangleTuning() {
+    #expect(Actions.frame("almost-maximize", cur: window, target: desk).0 == F(627, 96, 2074, 1274))
+    var b = Behaviors()
+    b.almostMaximizeWidth = 0.5
+    b.almostMaximizeHeight = 0.8
+    #expect(Actions.frame("almost-maximize", cur: window, target: desk, behavior: b).0 == F(1088, 167, 1152, 1132))
+    b.almostMaximizeWidth = 2
+    #expect(Actions.frame("almost-maximize", cur: window, target: desk, behavior: b).0?.w == 2304)
+    b.almostMaximizeWidth = .nan
+    #expect(b.almost.w == 0.9)
+
+    var s = Behaviors()
+    s.sizeStep = 50
+    #expect(Actions.frame("larger", cur: window, target: desk, behavior: s).0 == F(550, 50, 1100, 900))
+    #expect(Actions.frame("smaller", cur: window, target: desk, behavior: s).0 == F(650, 150, 900, 700))
+    let wider = Actions.frame("larger-width", cur: window, target: desk, behavior: s).0
+    let wide30 = Actions.frame("larger-width", cur: window, target: desk).0
+    #expect(wider?.w == 1100 && wider?.h == 800 && wide30?.w == 1060)
+    let narrower = Actions.frame("smaller-width", cur: window, target: desk, behavior: s).0
+    #expect(narrower?.w == 900 && narrower?.h == 800)
+    s.sizeStep = 0
+    #expect(s.step == 1)
+
+    var m = Behaviors()
+    let centered = Actions.frame("move-left", cur: window, target: desk).0
+    #expect(centered?.x == 512 && centered?.y != 100)
+    m.centeredDirectionalMove = false
+    #expect(Actions.frame("move-left", cur: window, target: desk, behavior: m).0 == F(512, 100, 1000, 800))
+    #expect(Actions.frame("move-down", cur: window, target: desk, behavior: m).0 == F(600, 640, 1000, 800))
+    #expect(Actions.frame("move-up", cur: window, target: desk, behavior: m).0 == F(600, 25, 1000, 800))
+}

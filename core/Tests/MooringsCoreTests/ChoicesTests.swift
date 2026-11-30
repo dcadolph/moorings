@@ -300,6 +300,14 @@ private func choicesFixture() throws -> Data {
         #expect(saved.components(separatedBy: added).count == 2, "\(saved)")
         saved = saved.replacingOccurrences(of: added, with: "")
     }
+    let behaviors = saved.components(separatedBy: #""behavior":{"#).count - 1
+    for added in [
+        #""almostMaximizeHeight":0.9,"#, #""almostMaximizeWidth":0.9,"#, #""centeredDirectionalMove":true,"#,
+        #""sizeStep":30,"#,
+    ] {
+        #expect(saved.components(separatedBy: added).count - 1 == behaviors, "\(saved)")
+        saved = saved.replacingOccurrences(of: added, with: "")
+    }
     #expect(saved == String(decoding: data, as: UTF8.self))
 }
 

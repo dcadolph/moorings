@@ -81,6 +81,35 @@ public struct Behaviors: Equatable, Sendable, Codable {
     // animate reports whether shortcut, menu and link moves slide the window instead of jumping. It is
     // experimental and off by default.
     public var animate: Bool = false
+    // almostMaximizeWidth is the share of the area's width almost-maximize fills.
+    public var almostMaximizeWidth: Double = 0.9
+    // almostMaximizeHeight is the share of the area's height almost-maximize fills.
+    public var almostMaximizeHeight: Double = 0.9
+    // sizeStep is how many points larger, smaller and the one-axis steps change a window by.
+    public var sizeStep: Double = 30
+    // centeredDirectionalMove reports whether move-left, move-right, move-up and move-down also
+    // center the window on the other axis. Off, a move keeps the other axis where it is.
+    public var centeredDirectionalMove: Bool = true
+
+    // shares is the range the almost-maximize shares are held in.
+    public static let shares = 0.3...1.0
+    // steps is the range sizeStep is held in.
+    public static let steps = 1.0...1000.0
+
+    // almost returns the almost-maximize shares, each held in shares.
+    public var almost: (w: Double, h: Double) {
+        (Self.held(almostMaximizeWidth, Self.shares, 0.9), Self.held(almostMaximizeHeight, Self.shares, 0.9))
+    }
+
+    // step returns sizeStep held in steps.
+    public var step: Double {
+        Self.held(sizeStep, Self.steps, 30)
+    }
+
+    // held returns v inside range, or fallback when v is not a number.
+    static func held(_ v: Double, _ range: ClosedRange<Double>, _ fallback: Double) -> Double {
+        v.isFinite ? min(range.upperBound, max(range.lowerBound, v)) : fallback
+    }
 
     // init builds behaviors at their defaults.
     public init() {}
@@ -92,6 +121,7 @@ public struct Behaviors: Equatable, Sendable, Codable {
         case screenEdgeGapRight, screenEdgeGapTopNotch, gapsOnMainOnly, applyGapsToMaximize, unsnapRestore
         case doubleClickTitleBar, doubleClickIgnoredApps, moveCursor, enhancedUI, stageSize
         case alwaysAccountForStage, hideMenuBarIcon, screensOrderedByX, specifiedWidth, specifiedHeight, animate
+        case almostMaximizeWidth, almostMaximizeHeight, sizeStep, centeredDirectionalMove
     }
 
     // init decodes saved behaviors, keeping the default for anything missing or unreadable.
@@ -124,6 +154,10 @@ public struct Behaviors: Equatable, Sendable, Codable {
         specifiedWidth = (try? c.decodeIfPresent(Double.self, forKey: .specifiedWidth)) ?? 1680
         specifiedHeight = (try? c.decodeIfPresent(Double.self, forKey: .specifiedHeight)) ?? 1050
         animate = (try? c.decodeIfPresent(Bool.self, forKey: .animate)) ?? false
+        almostMaximizeWidth = (try? c.decodeIfPresent(Double.self, forKey: .almostMaximizeWidth)) ?? 0.9
+        almostMaximizeHeight = (try? c.decodeIfPresent(Double.self, forKey: .almostMaximizeHeight)) ?? 0.9
+        sizeStep = (try? c.decodeIfPresent(Double.self, forKey: .sizeStep)) ?? 30
+        centeredDirectionalMove = (try? c.decodeIfPresent(Bool.self, forKey: .centeredDirectionalMove)) ?? true
     }
 }
 
