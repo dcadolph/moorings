@@ -655,3 +655,76 @@ private func fillRig(
     #expect(other.vendor.isEmpty && other.model.isEmpty)
     #expect(DisplayFacts.pnp("").vendor.isEmpty)
 }
+
+// pinRig builds an EngineRig with Slack anchored left top, runs a pass so it lands on the left strip,
+// and lets the release grace run out. It returns the rig, Slack's window, and the strip.
+private func pinRig() -> (EngineRig, WindowID, Frame) {
+    let rig = EngineRig(features: .all) { $0.slots = [.leftTop: "com.tinyspeck.slackmacgap"] }
+    let slack = rig.windows.add(bundle: "com.tinyspeck.slackmacgap", frame: Frame(x: 1500, y: 200, w: 800, h: 600))
+    rig.engine.moor()
+    let u = rig.screens.screens.usable[0]
+    let strip = Frame(x: u.x, y: u.y, w: rig.engine.anchors.channel(u).x - u.x, h: u.h)
+    rig.clock.advance(by: 5)
+    return (rig, slack, strip)
+}
+
+// Test 24: A display change that leaves the host alone but moves a pin, the way Windows reshuffles
+// windows when a monitor arrives, places the pin back on its strip and does not release it, and says
+// the host did not change.
+@Test func testEngineScreensChangedPlacesAMovedPinAgain() {
+    let (rig, slack, strip) = pinRig()
+    #expect(near(rig.windows.frame(slack), strip))
+    rig.screens.screens = Screens(
+        full: [Frame(x: 0, y: 0, w: 3440, h: 1440), Frame(x: 3440, y: 0, w: 1920, h: 1080)],
+        usable: [Frame(x: 0, y: 25, w: 3440, h: 1415), Frame(x: 3440, y: 25, w: 1920, h: 1055)])
+    rig.windows.nudge(slack, to: Frame(x: 3600, y: 100, w: 800, h: 600))
+    #expect(!rig.engine.screensChanged())
+    rig.engine.moor()
+    #expect(near(rig.windows.frame(slack), strip), "\(String(describing: rig.windows.frame(slack)))")
+    #expect(!rig.engine.anchors.isReleased(slack))
+}
+
+// Test 25: Negative control for Test 24: the same move with no display change is a hand move, so the
+// pin is released where it was put.
+@Test func testEngineMovedPinWithoutScreenChangeIsReleased() {
+    let (rig, slack, _) = pinRig()
+    let moved = Frame(x: 1600, y: 100, w: 800, h: 600)
+    rig.windows.nudge(slack, to: moved)
+    rig.engine.moor()
+    #expect(rig.engine.anchors.isReleased(slack))
+    #expect(rig.windows.frame(slack) == moved)
+}
+
+// Test 26: A pin released by hand stays released through a display change on the same host, and a
+// change of host anchors it again on the new host's strip.
+@Test func testEngineHostChangeAnchorsAReleasedPin() {
+    let (rig, slack, _) = pinRig()
+    rig.windows.nudge(slack, to: Frame(x: 1600, y: 100, w: 800, h: 600))
+    rig.engine.moor()
+    #expect(rig.engine.anchors.isReleased(slack))
+    rig.screens.screens = Screens(
+        full: [Frame(x: -1920, y: 0, w: 1920, h: 1080), Frame(x: 0, y: 0, w: 3440, h: 1440)],
+        usable: [Frame(x: -1920, y: 25, w: 1920, h: 1055), Frame(x: 0, y: 25, w: 3440, h: 1415)], host: 1,
+        isUltrawide: true)
+    #expect(!rig.engine.screensChanged())
+    rig.engine.moor()
+    #expect(rig.engine.anchors.isReleased(slack))
+    let wide = Frame(x: 0, y: 0, w: 5120, h: 1440)
+    let u = Frame(x: 0, y: 25, w: 5120, h: 1415)
+    rig.screens.screens = Screens(full: [wide], usable: [u], host: 0, isUltrawide: true)
+    #expect(rig.engine.screensChanged())
+    rig.engine.moor()
+    #expect(!rig.engine.anchors.isReleased(slack))
+    let strip = Frame(x: u.x, y: u.y, w: rig.engine.anchors.channel(u).x - u.x, h: u.h)
+    #expect(near(rig.windows.frame(slack), strip), "\(String(describing: rig.windows.frame(slack)))")
+}
+
+// Test 27: The host key names the host's frame in whole units, its kind and its scale, the text the
+// Windows host probe prints, and none when no display is attached.
+@Test func testEngineHostKey() {
+    let wide = Screens(
+        full: [Frame(x: 0, y: 0, w: 3440, h: 1440)], usable: [Frame(x: 0, y: 25, w: 3440, h: 1415)], host: 0,
+        isUltrawide: true, hostScale: 1.5)
+    #expect(Engine.hostKey(wide) == "0 25 3440 1415 true 1.5")
+    #expect(Engine.hostKey(Screens(full: [], usable: [], host: nil, isUltrawide: false)) == "none false 1.0")
+}
