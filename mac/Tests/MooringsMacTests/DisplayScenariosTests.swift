@@ -9,6 +9,35 @@ import MooringsTesting
 
 @testable import Moorings
 
+// Inbox splits the probe's output into lines on the pipe's own queue, under a lock, so the lines
+// arrive while the test waits in a nested run loop that may never drain the main queue.
+final class Inbox: @unchecked Sendable {
+    // lock guards buffer and lines.
+    private let lock = NSLock()
+    // buffer holds bytes not yet split into lines.
+    private var buffer = Data()
+    // lines lists the lines read and not yet taken.
+    private var lines: [String] = []
+
+    // take splits data into lines.
+    func take(_ data: Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        buffer.append(data)
+        while let n = buffer.firstIndex(of: 0x0A) {
+            lines.append(String(decoding: buffer[..<n], as: UTF8.self))
+            buffer.removeSubrange(...n)
+        }
+    }
+
+    // next takes the first line, nil when none has come.
+    func next() -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return lines.isEmpty ? nil : lines.removeFirst()
+    }
+}
+
 // DisplayServer runs the probe in its --displays mode and sends it one rig at a time.
 @MainActor
 final class DisplayServer {
@@ -18,10 +47,8 @@ final class DisplayServer {
     private let input = Pipe()
     // output carries the answers.
     private let output = Pipe()
-    // buffer holds answer bytes not yet split into lines.
-    private var buffer = Data()
-    // lines lists the answers read and not yet taken.
-    private var lines: [String] = []
+    // inbox holds the answer lines read and not yet taken.
+    private let inbox = Inbox()
     // log lists every answer, for the report.
     private(set) var log: [String] = []
 
@@ -32,9 +59,9 @@ final class DisplayServer {
         process.arguments = ["--displays"]
         process.standardInput = input
         process.standardOutput = output
-        output.fileHandleForReading.readabilityHandler = { [weak self] h in
-            let data = h.availableData
-            DispatchQueue.main.async { self?.take(data) }
+        let inbox = inbox
+        output.fileHandleForReading.readabilityHandler = { h in
+            inbox.take(h.availableData)
         }
         do {
             try process.run()
@@ -47,25 +74,17 @@ final class DisplayServer {
         }
     }
 
-    // take splits data into answer lines.
-    private func take(_ data: Data) {
-        buffer.append(data)
-        while let n = buffer.firstIndex(of: 0x0A) {
-            lines.append(String(decoding: buffer[..<n], as: UTF8.self))
-            buffer.removeSubrange(...n)
-        }
-    }
-
     // answer waits up to seconds for the next answer line.
     private func answer(within seconds: Double) -> String? {
         let until = Date(timeIntervalSinceNow: seconds)
-        while lines.isEmpty, Date() < until {
+        while Date() < until {
+            if let line = inbox.next() {
+                log.append(line)
+                return line
+            }
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02))
         }
-        guard !lines.isEmpty else { return nil }
-        let line = lines.removeFirst()
-        log.append(line)
-        return line
+        return nil
     }
 
     // attach sends the rig's displays and returns the probe's answer.
@@ -179,7 +198,7 @@ extension MacHost {
     host.drag = engine.drag
     let report = ScenarioReport(host: "mac", results: Scenarios.run(engine, host: host, from: Scenarios.displays))
     for r in report.results {
-        print("display scenario \(r.name): \(r.notes.joined(separator: "; "))")
+        print("display scenario \(r.name): \(r.skipped.map { "skipped, \($0)" } ?? r.notes.joined(separator: "; "))")
         for f in r.failures {
             print("  FAIL \(f)")
         }
@@ -194,4 +213,17 @@ extension MacHost {
         try report.write(to: out)
     }
     #expect(report.failures.isEmpty, "\(report.failures)")
+}
+
+// The display server starts the probe, reads its ready line through the pipe, and stops it again.
+// Starting and quitting adds no display, so it runs wherever the probe is installed.
+@Test(
+    .enabled(
+        if: NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.dcadolph.moorings.probe") != nil,
+        "the probe is not installed")
+) @MainActor func testDisplayServerSaysReady() throws {
+    let app = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: MacHost.probe))
+    let server = try #require(DisplayServer(probe: app.appendingPathComponent("Contents/MacOS/MooringsProbe")))
+    server.stop()
+    #expect(server.log == ["ready"])
 }
