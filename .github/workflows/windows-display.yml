@@ -186,3 +186,67 @@ jobs:
           name: display-video
           path: ${{ runner.temp }}/display.mp4
           if-no-files-found: ignore
+
+  # scenarios runs the display scenarios on the Win32 adapters with four virtual monitors, one per
+  # physical display a rig names: the Samsung, the Arzopa, a laptop panel and a 3440x1440 ultrawide.
+  # Plugging and unplugging attaches and detaches a monitor from the desktop, which is what Windows
+  # sees when a cable comes out, so no driver restart runs between rigs. The report is an artifact.
+  scenarios:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    continue-on-error: ${{ github.event_name == 'push' }}
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
+        with:
+          swift-version: swift-6.3.3-release
+          swift-build: 6.3.3-RELEASE
+
+      - uses: actions/checkout@v5
+
+      - name: Build
+        run: swift build -Xswiftc -warnings-as-errors
+
+      - name: Install four virtual monitors
+        timeout-minutes: 10
+        run: ./displays.ps1 -Install
+
+      # The spike: the Samsung and the Arzopa attach at their sizes and places, and Windows lists
+      # them, or the run stops here with the script's own words.
+      - name: Attach the Samsung and the Arzopa
+        timeout-minutes: 3
+        run: |
+          $rig = Join-Path $env:RUNNER_TEMP 'rig.json'
+          '[{"name":"Samsung ultrawide","x":0,"y":0,"w":5120,"h":1440},{"name":"Arzopa portable","x":5120,"y":0,"w":1920,"h":1080}]' | Set-Content $rig
+          ./displays.ps1 -Rig $rig
+          if ($LASTEXITCODE -ne 0) { throw "displays.ps1 exited $LASTEXITCODE" }
+          $exe = Join-Path (swift build -Xswiftc -warnings-as-errors --show-bin-path) 'MooringsWin.exe'
+          $m = @(& $exe --probe monitors | ForEach-Object { $_ })
+          $m | ForEach-Object { Write-Host "  $_" }
+          if (-not ($m -match '^monitor \d+: full 0 0 5120 1440 ')) { throw "Windows does not list the Samsung at 0 0" }
+          if (-not ($m -match '^monitor \d+: full 5120 0 1920 1080 ')) { throw "Windows does not list the Arzopa at 5120 0" }
+          if (@($m -match '^monitor \d+: ').Count -ne 2) { throw "Windows lists other monitors besides the two" }
+          Write-Host "  check: Windows lists the Samsung and the Arzopa and nothing else"
+
+      - name: Display scenarios
+        timeout-minutes: 25
+        run: |
+          $exe = Join-Path (swift build -Xswiftc -warnings-as-errors --show-bin-path) 'MooringsWin.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'report\windows'
+          $script = (Resolve-Path ./displays.ps1).Path
+          $out = @(& $exe --scenarios --displays --display-script $script --report $dir | ForEach-Object { $_ })
+          $code = $LASTEXITCODE
+          $out | ForEach-Object { Write-Host "  $_" }
+          $out | Set-Content (Join-Path $env:RUNNER_TEMP 'report\windows.log')
+          $sum = @($out -match '^scenarios: ')[0]
+          if ($code -ne 0 -or $sum -ne 'scenarios: 8 run, 0 failed') { throw "display scenarios: $sum, exit $code" }
+          Write-Host "  check: every display scenario ran and passed on the Win32 adapters"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-display-report
+          path: ${{ runner.temp }}/report
+          if-no-files-found: ignore

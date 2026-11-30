@@ -104,6 +104,9 @@ final class WinHost: ContractHost {
     // anyRefusing makes openRefusing take a stand-in that does not outrank this process, the refusing
     // scenario's negative control.
     var anyRefusing = false
+    // displayScript is the path of displays.ps1, which attach runs to change the monitors, nil when
+    // the host changes no display.
+    var displayScript: String?
     // browsers lists the processes that own the browser windows the host opened.
     var browsers: [DWORD] = []
     // profiles lists the fresh browser profile folders the host made.
