@@ -28,6 +28,10 @@ public final class FakeHost: ContractHost {
     // and leaves it minimized when that display comes back, as Windows does by default, in place of
     // moving it to the main display.
     public var minimizesWindows = false
+    // mainTakesWindows is whether the fake system moves each window on the old main display to the new
+    // main display at the same offset when another display becomes main, though the old one stays
+    // attached, as the Mac runner did when the Arzopa became main beside the Samsung.
+    public var mainTakesWindows = false
     // parked is where Windows reports a minimized window: far off screen at the size of its caption.
     public static let parked = Frame(x: -32000, y: -32000, w: 160, h: 28)
     // pixels makes the fake system report frames as pixels at each display's scale, as Windows does,
@@ -39,7 +43,8 @@ public final class FakeHost: ContractHost {
     // moved or changed size keeps its windows.
     private var names: [String] = []
     // exiled holds each window the system moved off a display that went away: that display's name and
-    // full frame, and the window's frame on it.
+    // full frame, and the window's frame on it. A window mainTakesWindows moved is not held here, since
+    // its display never went away.
     private var exiled: [WindowID: (name: String, display: Frame, frame: Frame)] = [:]
 
     // init builds a host on windows, clock and screens.
@@ -186,7 +191,8 @@ extension FakeHost: ScenarioHost {
         for w in windows.windows where !w.minimized && exiled[w.id] == nil {
             guard let i = old.index(w.frame) else { continue }
             if let j = names.firstIndex(of: oldNames[i]) {
-                let moved = Self.carry(w.frame, from: old.full[i], to: new.full[j])
+                let main = mainTakesWindows && i == 0 && j != 0
+                let moved = Self.carry(w.frame, from: old.full[i], to: main ? new.usable[0] : new.full[j])
                 if moved != w.frame {
                     windows.nudge(w.id, to: moved)
                 }

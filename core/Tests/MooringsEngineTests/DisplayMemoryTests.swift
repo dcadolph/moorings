@@ -149,3 +149,73 @@ private final class MemoryRig {
     m.rig.engine.moor()
     #expect(m.rig.engine.memory.remembered(m.rig.engine.platform.screens.displaySetKey(m.rig.screens.screens)).isEmpty)
 }
+
+// SwapRig is an EngineRig on the Samsung alone with the free window settled in the channel, ready for
+// the Arzopa to become main with the Samsung on its right.
+private final class SwapRig {
+    // alone is the Samsung by itself.
+    static let alone = DisplayRig.ultrawide.screens()
+    // swapped is the Arzopa as main with the Samsung on its right.
+    static let swapped = DisplayRig("Arzopa main, ultrawide right", main: .arzopa, [.init(.ultrawide, .right)])
+        .screens()
+    // taken is where the system puts the free window on the Arzopa, as the Mac runner did.
+    static let taken = Frame(x: 519, y: 70, w: 900, h: 600)
+
+    // rig is the engine on fakes.
+    let rig: EngineRig
+    // was is the free window's frame on the Samsung before the swap.
+    let was: Frame
+
+    // init builds the rig with the free window settled on the Samsung alone.
+    init() {
+        rig = EngineRig(features: .all)
+        rig.screens.screens = Self.alone
+        rig.engine.handle(.screensChanged)
+        rig.clock.advance(by: WorkspaceKeeper.settleSeconds + 0.1)
+        rig.windows.nudge(rig.pad, to: Frame(x: 2200, y: 125, w: 900, h: 600))
+        rig.engine.moor()
+        was = rig.windows.frame(rig.pad)!
+    }
+
+    // swap makes the Arzopa main and moves the free window onto it, then hears the change.
+    func swap() {
+        rig.screens.screens = Self.swapped
+        rig.windows.nudge(rig.pad, to: Self.taken)
+        rig.engine.handle(.screensChanged)
+    }
+}
+
+// Test 8: When the Arzopa becomes main and the system moves the free window onto it though the
+// Samsung stays attached, the memory puts it back at the same spot on the Samsung once the change
+// settles.
+@Test func testDisplayMemoryTakesBackFromANewMain() {
+    let s = SwapRig()
+    s.swap()
+    #expect(s.rig.windows.frame(s.rig.pad) == SwapRig.taken)
+    s.rig.clock.advance(by: WorkspaceKeeper.settleSeconds + 0.1)
+    #expect(s.rig.windows.frame(s.rig.pad) == Frame(x: s.was.x + 1920, y: s.was.y, w: s.was.w, h: s.was.h))
+}
+
+// Test 9: Negative control for Test 8: a window the owner dragged onto the Arzopa after the swap stays
+// where the owner put it.
+@Test func testDisplayMemoryLeavesADraggedWindowOnANewMain() {
+    let s = SwapRig()
+    s.swap()
+    let dropped = Frame(x: 300, y: 200, w: 900, h: 600)
+    s.rig.engine.drag.began(window: s.rig.pad, moving: true)
+    s.rig.windows.nudge(s.rig.pad, to: dropped)
+    s.rig.engine.drag.moved(Point(x: 700, y: 400), held: [])
+    s.rig.engine.drag.ended(held: [])
+    s.rig.clock.advance(by: WorkspaceKeeper.settleSeconds + 0.1)
+    #expect(s.rig.windows.frame(s.rig.pad) == dropped)
+}
+
+// Test 10: A window that sat on the Arzopa before the change is not carried onto the host: only a
+// window the system moved off the host goes back.
+@Test func testDisplayMemoryCarriesOnlyHostWindows() {
+    let m = MemoryRig()
+    m.rig.screens.screens = SwapRig.swapped
+    m.rig.windows.nudge(m.rig.pad, to: SwapRig.taken)
+    m.change()
+    #expect(m.rig.windows.frame(m.rig.pad) == SwapRig.taken)
+}

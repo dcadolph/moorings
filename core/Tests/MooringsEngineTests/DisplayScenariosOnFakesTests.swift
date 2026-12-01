@@ -11,19 +11,20 @@ import Testing
 // MOORINGS_REPORT_DIR when it is set, and returns the report. only limits the run to those names, and
 // unplugged false turns off the part that shows minimized windows again, for the negative control.
 private func runDisplays(
-    returns: Bool, pixels: Bool = false, minimizes: Bool = false, only: Set<String> = [],
+    returns: Bool, pixels: Bool = false, minimizes: Bool = false, mainTakes: Bool = false, only: Set<String> = [],
     unplugged: Bool = true
 ) throws -> ScenarioReport {
     let rig = ScenarioRig()
     rig.host.returnsWindows = returns
     rig.host.pixels = pixels
     rig.host.minimizesWindows = minimizes
+    rig.host.mainTakesWindows = mainTakes
     rig.engine.unplugged.on = unplugged
     let host =
         "fakes, system "
         + (minimizes
             ? "minimizes windows" : returns ? "returns windows" : "keeps windows where it moved them")
-        + (pixels ? ", frames in pixels" : "")
+        + (mainTakes ? ", new main takes windows" : "") + (pixels ? ", frames in pixels" : "")
     let results = Scenarios.run(rig.engine, host: rig.host, only: only, from: Scenarios.displays)
     let report = ScenarioReport(host: host, results: results)
     for r in report.results {
@@ -34,7 +35,8 @@ private func runDisplays(
     }
     if let dir = ProcessInfo.processInfo.environment["MOORINGS_REPORT_DIR"] {
         let out = URL(fileURLWithPath: dir).appendingPathComponent(
-            (minimizes ? "fakes-minimizes" : returns ? "fakes-returns" : "fakes-keeps") + (pixels ? "-pixels" : ""))
+            (minimizes ? "fakes-minimizes" : returns ? "fakes-returns" : "fakes-keeps")
+                + (mainTakes ? "-maintakes" : "") + (pixels ? "-pixels" : ""))
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         try report.write(to: out)
     }
@@ -72,6 +74,17 @@ private func runDisplays(
     let report = try runDisplays(returns: false, pixels: true, minimizes: true)
     #expect(report.summary == "scenarios: \(Scenarios.displays.count) run, 0 failed")
     #expect(report.failures.isEmpty, "\(report.failures)")
+}
+
+// Test 1d: Every display scenario passes on the fakes when the system moves the windows of the old
+// main display to the new one though the old one stays attached, as the Mac runner did when the
+// Arzopa became main beside the Samsung.
+@Test func testDisplayScenariosNewMainTakesWindows() throws {
+    for returns in [true, false] {
+        let report = try runDisplays(returns: returns, mainTakes: true)
+        #expect(report.summary == "scenarios: \(Scenarios.displays.count) run, 0 failed")
+        #expect(report.failures.isEmpty, "\(report.failures)")
+    }
 }
 
 // Test 1c: Negative control: with nothing showing the minimized windows again, the unplug and the
