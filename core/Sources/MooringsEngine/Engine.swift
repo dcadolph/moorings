@@ -132,6 +132,10 @@ public final class Engine {
         engine: self, platform: platform, anchors: anchors, organizer: organizer, actions: actions)
     // memory puts free windows back where they sat when a set of displays comes back.
     public private(set) lazy var memory = DisplayMemory(platform: platform, anchors: anchors)
+    // unplugged shows again each window the system minimized because its display left.
+    public private(set) lazy var unplugged = Unplugged(platform: platform, anchors: anchors) { [weak self] in
+        self?.passes.wake()
+    }
     // tiler keeps free windows in the tiling mode's layout.
     public private(set) lazy var tiler = Tiler(engine: self, platform: platform, anchors: anchors, organizer: organizer)
     // stasher parks windows at a screen edge.
@@ -337,14 +341,16 @@ public final class Engine {
         }
     }
 
-    // screensChanged logs the displays, forgets where pins were placed so pins the change moved are
-    // placed again rather than released, tells the workspaces, which recall the one tied to a new set
-    // of displays once they settle, and the display memory, which puts free windows back on a set it
-    // has seen, re-moors everything when the host changed, and wakes the passes.
+    // screensChanged logs the displays, shows again the windows the system minimized because their
+    // display left, forgets where pins were placed so pins the change moved are placed again rather
+    // than released, tells the workspaces, which recall the one tied to a new set of displays once
+    // they settle, and the display memory, which puts free windows back on a set it has seen,
+    // re-moors everything when the host changed, and wakes the passes.
     // It reports whether the host changed. Every platform's display change comes through here.
     @discardableResult
     public func screensChanged() -> Bool {
         noteScreens()
+        unplugged.screensChanged()
         anchors.screensChanged()
         workspaces.screensChanged()
         memory.screensChanged()
@@ -388,9 +394,10 @@ public final class Engine {
         platform.keys.bind(bindings.map.filter { actions.supports($0.key) })
     }
 
-    // passed runs the engine's part of each pass after the moves: the workspaces, the display memory,
-    // the tiler and the channel cycle's claim.
+    // passed runs the engine's part of each pass after the moves: the windows unplugging may
+    // minimize, the workspaces, the display memory, the tiler and the channel cycle's claim.
     public func passed(_ scan: Scan, _ screens: Screens, _ held: Bool) {
+        unplugged.seen(scan.windows, screens: screens)
         workspaces.seen(scan.windows, screens: screens)
         memory.seen(scan.windows, screens: screens, held: held)
         tiler.pass(scan.windows, screens: screens, mouseHeld: held)

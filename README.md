@@ -141,6 +141,11 @@ area.
   workspace tied to the displays attached now comes back by itself when they are plugged in again,
   and it can open the apps that are not running. App rules in the settings file place an app's
   first window when it starts.
+- Windows minimizes the windows of a monitor you unplug. Moorings shows them again on a monitor
+  that stays, without taking the focus, with anchored apps on their strips, and puts them back
+  where they were when the monitor returns. It does so even when "Minimize windows when a monitor
+  is disconnected" is on in Settings, since that is the default and Moorings cannot tell it from
+  a choice. A window you minimized before the unplug stays minimized.
 - Profiles in the tray menu switch the shortcuts, sizes, snapping and app rules at once, as on the
   Mac. Import settings file reads a file exported from Moorings on a Mac or Windows, and Export
   settings file writes one either can import.

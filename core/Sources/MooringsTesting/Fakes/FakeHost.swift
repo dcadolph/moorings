@@ -24,6 +24,12 @@ public final class FakeHost: ContractHost {
     // comes back, as macOS often does and Windows does when it remembers the monitor. Both ways are
     // run, since Moorings cannot know which a system will do.
     public var returnsWindows = true
+    // minimizesWindows is whether the fake system minimizes each window on a display that goes away
+    // and leaves it minimized when that display comes back, as Windows does by default, in place of
+    // moving it to the main display.
+    public var minimizesWindows = false
+    // parked is where Windows reports a minimized window: far off screen at the size of its caption.
+    public static let parked = Frame(x: -32000, y: -32000, w: 160, h: 28)
     // pixels makes the fake system report frames as pixels at each display's scale, as Windows does,
     // in place of points, as the Mac does.
     public var pixels = false
@@ -164,8 +170,9 @@ extension FakeHost: ScenarioHost {
     // a system does. The new displays come first. Each window on a display that is still attached
     // moves with it, kept inside it when the display shrank. Each window on a display that went away
     // moves to the main display at the same offset, kept inside it, and when returnsWindows is set it
-    // returns to where it sat once that display comes back. With no display left nothing moves. The
-    // screen change is heard last, after the moves.
+    // returns to where it sat once that display comes back. When minimizesWindows is set such a window
+    // is minimized instead, read at parked as on Windows, and stays minimized. With no display left
+    // nothing moves. The screen change is heard last, after the moves.
     public func attach(_ rig: DisplayRig?) -> Bool {
         if started == nil {
             started = source.screens
@@ -183,6 +190,10 @@ extension FakeHost: ScenarioHost {
                 if moved != w.frame {
                     windows.nudge(w.id, to: moved)
                 }
+                continue
+            }
+            if minimizesWindows, !new.full.isEmpty {
+                windows.fold(w.id, at: Self.parked)
                 continue
             }
             exiled[w.id] = (oldNames[i], old.full[i], w.frame)

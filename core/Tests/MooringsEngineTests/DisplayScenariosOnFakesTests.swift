@@ -6,16 +6,25 @@ import MooringsTesting
 import Testing
 
 // runDisplays runs every display scenario on a fresh ScenarioRig whose fake system puts windows back
-// on a returning display when returns is set, prints each result's numbers and failures, writes the
-// report to MOORINGS_REPORT_DIR when it is set, and returns the report.
-private func runDisplays(returns: Bool, pixels: Bool = false) throws -> ScenarioReport {
+// on a returning display when returns is set and minimizes the windows of a display that leaves when
+// minimizes is set, prints each result's numbers and failures, writes the report to
+// MOORINGS_REPORT_DIR when it is set, and returns the report. only limits the run to those names, and
+// unplugged false turns off the part that shows minimized windows again, for the negative control.
+private func runDisplays(
+    returns: Bool, pixels: Bool = false, minimizes: Bool = false, only: Set<String> = [],
+    unplugged: Bool = true
+) throws -> ScenarioReport {
     let rig = ScenarioRig()
     rig.host.returnsWindows = returns
     rig.host.pixels = pixels
+    rig.host.minimizesWindows = minimizes
+    rig.engine.unplugged.on = unplugged
     let host =
-        "fakes, system " + (returns ? "returns windows" : "keeps windows where it moved them")
+        "fakes, system "
+        + (minimizes
+            ? "minimizes windows" : returns ? "returns windows" : "keeps windows where it moved them")
         + (pixels ? ", frames in pixels" : "")
-    let results = Scenarios.run(rig.engine, host: rig.host, from: Scenarios.displays)
+    let results = Scenarios.run(rig.engine, host: rig.host, only: only, from: Scenarios.displays)
     let report = ScenarioReport(host: host, results: results)
     for r in report.results {
         print("display scenario \(r.name) [\(host)]: \(r.notes.joined(separator: "; "))")
@@ -25,7 +34,7 @@ private func runDisplays(returns: Bool, pixels: Bool = false) throws -> Scenario
     }
     if let dir = ProcessInfo.processInfo.environment["MOORINGS_REPORT_DIR"] {
         let out = URL(fileURLWithPath: dir).appendingPathComponent(
-            (returns ? "fakes-returns" : "fakes-keeps") + (pixels ? "-pixels" : ""))
+            (minimizes ? "fakes-minimizes" : returns ? "fakes-returns" : "fakes-keeps") + (pixels ? "-pixels" : ""))
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         try report.write(to: out)
     }
@@ -54,6 +63,24 @@ private func runDisplays(returns: Bool, pixels: Bool = false) throws -> Scenario
     let report = try runDisplays(returns: false, pixels: true)
     #expect(report.summary == "scenarios: \(Scenarios.displays.count) run, 0 failed")
     #expect(report.failures.isEmpty, "\(report.failures)")
+}
+
+// Test 1b: Every display scenario passes on the fakes when the system minimizes the windows of a
+// display that leaves and leaves them minimized when it returns, as Windows does by default, in
+// pixels as Windows reports them.
+@Test func testDisplayScenariosSystemMinimizes() throws {
+    let report = try runDisplays(returns: false, pixels: true, minimizes: true)
+    #expect(report.summary == "scenarios: \(Scenarios.displays.count) run, 0 failed")
+    #expect(report.failures.isEmpty, "\(report.failures)")
+}
+
+// Test 1c: Negative control: with nothing showing the minimized windows again, the unplug and the
+// tied recall fail when the system minimizes, as they did on the Windows runner.
+@Test func testDisplayScenariosMinimizedFailWithoutUnplugged() throws {
+    let names: Set = ["displayUltrawideUnplug", "displayTiedRecall"]
+    let report = try runDisplays(returns: false, pixels: true, minimizes: true, only: names, unplugged: false)
+    #expect(report.results.count == 2)
+    #expect(report.results.allSatisfy { !$0.failures.isEmpty }, "\(report.results.map(\.failures))")
 }
 
 // Test 2: A host that cannot change its displays skips every display scenario that needs it, with
