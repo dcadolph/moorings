@@ -73,6 +73,10 @@ jobs:
           fifo="$RUNNER_TEMP/probe-in"
           rm -f "$fifo"
           mkfifo "$fifo"
+          # The runner has been stopped here too, so the system log streams beside the trace.
+          log stream --style compact --predicate 'process == "loginwindow" OR eventMessage CONTAINS[c] "SIGTERM" OR (process == "WindowServer" AND (eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "exit" OR eventMessage CONTAINS[c] "crash"))' \
+            | sed -u 's/^/syslog: /' &
+          stream=$!
           "$probe" --displays <"$fifo" >"$answers" 2>"$errors" &
           pid=$!
           exec 3>"$fifo"
@@ -131,6 +135,8 @@ jobs:
           exec 3>&-
           wait "$pid" && status=0 || status=$?
           echo "probe exit $status"
+          kill "$stream" 2>/dev/null || true
+          pkill -x log 2>/dev/null || true
           cat "$errors"
           echo "check: $n rigs sent, $bad without an attached answer"
           [ "$bad" -eq 0 ] && [ "$status" -eq 0 ]
