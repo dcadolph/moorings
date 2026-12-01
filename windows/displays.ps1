@@ -173,9 +173,20 @@ public static class Desk {
     // Percents lists the scalings Windows offers, in the order its relative steps count them.
     public static readonly int[] Percents = { 100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500 };
 
-    // Scale sets the scaling of the active display with GDI name device to percent through the
-    // display configuration calls Settings uses, whose steps count from the display's recommended
-    // scaling. It returns 0 when it took, and why it did not otherwise.
+    // Nearest returns the index in Percents nearest want that a display offers, given the lowest and
+    // highest steps from its recommended scaling that Windows reports for it. A small panel is
+    // offered fewer steps, such as no 200 percent for 1512 by 982 pixels.
+    public static int Nearest(int want, int minRel, int maxRel) {
+        int rec = Math.Abs(minRel);
+        int lo = Math.Max(0, rec + minRel);
+        int hi = Math.Min(Percents.Length - 1, rec + maxRel);
+        return Math.Max(lo, Math.Min(hi, want));
+    }
+
+    // Scale sets the scaling of the active display with GDI name device to the percent nearest
+    // percent that Windows offers for it, through the display configuration calls Settings uses,
+    // whose steps count from the display's recommended scaling. It returns "set" and the percent
+    // it took, and why it did not otherwise.
     public static string Scale(string device, int percent) {
         uint np, nm;
         if (GetDisplayConfigBufferSizes(2, out np, out nm) != 0) return "no buffer sizes";
@@ -197,16 +208,15 @@ public static class Desk {
             get.header.adapterId = name.header.adapterId;
             get.header.id = name.header.id;
             if (DisplayConfigGetDeviceInfo(ref get) != 0) return "no scaling for " + device;
-            int rel = want - Math.Abs(get.minRel);
-            if (rel < get.minRel || rel > get.maxRel) return percent + " percent is outside " + device + "'s range";
+            int at = Nearest(want, get.minRel, get.maxRel);
             var set = new DPI_SET();
             set.header.type = -4;
             set.header.size = (uint)Marshal.SizeOf(set);
             set.header.adapterId = name.header.adapterId;
             set.header.id = name.header.id;
-            set.rel = rel;
+            set.rel = at - Math.Abs(get.minRel);
             int r = DisplayConfigSetDeviceInfo(ref set);
-            return r == 0 ? "0" : "scaling refused: " + r;
+            return r == 0 ? "set " + Percents[at] : "scaling refused: " + r;
         }
         return "no active display " + device;
     }
@@ -356,14 +366,15 @@ Write-Host "  applied: $a"
 if ($failed.Count -gt 0 -or $a -ne 0) { Write-Host "Windows refused $($failed -join ', ')"; exit 1 }
 
 # Each display takes the scaling Windows offers nearest its panel's, once it is attached, and 100
-# percent when the rig names none.
+# percent when the rig names none. Windows offers a small panel fewer scalings, so the laptop's 200
+# percent at 1512 by 982 pixels comes out lower, and the line says which it took.
 foreach ($d in $ordered) {
     $k = [Array]::IndexOf($Names, $d.name)
     $asked = if ($d.scale) { [double]$d.scale * 100 } else { 100 }
     $percent = @([Desk]::Percents | Sort-Object { [Math]::Abs($_ - $asked) })[0]
     $r = [Desk]::Scale($virtual[$k].DeviceName, $percent)
-    Write-Host "  $($virtual[$k].DeviceName) $($d.name) at $percent percent: $r"
-    if ($r -ne '0') { $failed += "$($d.name) at $percent percent" }
+    Write-Host "  $($virtual[$k].DeviceName) $($d.name) asked $percent percent: $r"
+    if ($r -notlike 'set *') { $failed += "$($d.name) at $percent percent" }
 }
 if ($failed.Count -gt 0) { Write-Host "Windows refused $($failed -join ', ')"; exit 1 }
 exit 0
