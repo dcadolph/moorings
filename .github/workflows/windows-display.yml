@@ -9,6 +9,12 @@ on:
     branches: ["spike/**"]
     paths: [".github/workflows/windows-display.yml"]
   workflow_dispatch:
+    inputs:
+      unplug:
+        description: What Windows does with the windows of an unplugged monitor (MonitorRemovalRecalcBehavior), 1 to move them in place of minimizing them.
+        type: choice
+        options: [default, "0", "1"]
+        default: default
 
 jobs:
   display:
@@ -229,6 +235,19 @@ jobs:
           if (-not ($m -match '^monitor \d+: full 5120 0 1920 1080 ')) { throw "Windows does not list the Arzopa at 5120 0" }
           if (@($m -match '^monitor \d+: ').Count -ne 2) { throw "Windows lists other monitors besides the two" }
           Write-Host "  check: Windows lists the Samsung and the Arzopa and nothing else"
+
+      # A dispatch can set what Windows does with the windows of an unplugged monitor, so the
+      # scenarios run both with the minimize Windows does by default and without it.
+      - name: Unplug behavior
+        if: inputs.unplug && inputs.unplug != 'default'
+        env:
+          UNPLUG: ${{ inputs.unplug }}
+        run: |
+          if ($env:UNPLUG -notmatch '^[01]$') { throw "unplug is $env:UNPLUG, want 0 or 1" }
+          Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name MonitorRemovalRecalcBehavior -Type DWord -Value ([int] $env:UNPLUG)
+          $got = (Get-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name MonitorRemovalRecalcBehavior).MonitorRemovalRecalcBehavior
+          if ($got -ne [int] $env:UNPLUG) { throw "MonitorRemovalRecalcBehavior reads $got, want $env:UNPLUG" }
+          Write-Host "  check: MonitorRemovalRecalcBehavior is $got"
 
       - name: Display scenarios
         timeout-minutes: 25
