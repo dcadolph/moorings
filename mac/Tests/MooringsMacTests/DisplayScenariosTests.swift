@@ -51,6 +51,9 @@ final class DisplayServer {
     private let inbox = Inbox()
     // log lists every answer, for the report.
     private(set) var log: [String] = []
+    // pid is the probe's process id, so the host never takes this probe for the one that opens
+    // windows.
+    var pid: pid_t { process.processIdentifier }
 
     // init starts the probe at url in its --displays mode and waits for its ready line, nil when it
     // never says ready.

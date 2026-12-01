@@ -56,10 +56,14 @@ final class MacHost: @preconcurrency ContractHost {
     }
 
     // open asks the probe for a window, launching it when it is not running, and returns the window
-    // once it shows.
+    // once it shows. The probe serving virtual displays runs under the same bundle and opens no
+    // window, so it is passed over.
     func open() -> WindowID? {
         let before = Set(store.scan(screens(), full: true).windows.map(\.id))
-        if let running = NSRunningApplication.runningApplications(withBundleIdentifier: Self.probe).first {
+        let server = Self.server?.pid
+        if let running = NSRunningApplication.runningApplications(withBundleIdentifier: Self.probe).first(where: {
+            $0.processIdentifier != server
+        }) {
             running.activate()
             DistributedNotificationCenter.default().postNotificationName(
                 Selftest.newWindow, object: nil, userInfo: nil, deliverImmediately: true)
@@ -67,6 +71,7 @@ final class MacHost: @preconcurrency ContractHost {
             guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.probe) else { return nil }
             let config = NSWorkspace.OpenConfiguration()
             config.activates = true
+            config.createsNewApplicationInstance = true
             NSWorkspace.shared.openApplication(at: app, configuration: config, completionHandler: nil)
         }
         var found: WindowID?
