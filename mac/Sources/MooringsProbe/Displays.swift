@@ -44,12 +44,15 @@ enum Displays {
         let display: NSObject
         // id is the display's CoreGraphics id.
         let id: CGDirectDisplayID
+        // most is the largest mode in pixels the display was made to take.
+        let most: (w: Double, h: Double)
 
-        // init holds display with id, set to want.
-        init(want: Want, display: NSObject, id: CGDirectDisplayID) {
+        // init holds display with id, set to want, made to take modes up to most.
+        init(want: Want, display: NSObject, id: CGDirectDisplayID, most: (w: Double, h: Double)) {
             self.want = want
             self.display = display
             self.id = id
+            self.most = most
         }
     }
 
@@ -96,19 +99,30 @@ enum Displays {
     }
 
     // attach makes the displays the rig names, arranges them, mirrors every other display onto the
-    // rig's main one, waits for the system to list them, and returns the answer line.
+    // rig's main one, waits for the system to list them, and returns the answer line. A display whose
+    // new mode is larger than it was made to take is unplugged and made again, since applying such a
+    // mode makes the system drop the display. A display that refuses its mode is let go, so the probe
+    // holds only displays the system still has.
     static func attach(_ rig: Rig) -> String {
         live.removeAll { l in !rig.panels.contains { $0.name == l.want.name } }
         for want in rig.panels {
-            if let l = live.first(where: { $0.want.name == want.name }) {
+            if let i = live.firstIndex(where: { $0.want.name == want.name }), fits(want, live[i]) {
+                let l = live[i]
                 if l.want.w != want.w || l.want.h != want.h || l.want.scale != want.scale {
-                    guard apply(want, to: l.display) else { return "error \(want.name) refused the mode" }
+                    guard apply(want, to: l.display) else {
+                        live.remove(at: i)
+                        return "error \(want.name) refused the mode"
+                    }
                 }
                 l.want = want
-            } else {
-                guard let l = make(want) else { return "error \(want.name) could not be made" }
-                live.append(l)
+                continue
             }
+            if let i = live.firstIndex(where: { $0.want.name == want.name }) {
+                let old = live.remove(at: i).id
+                guard wait({ !online().contains(old) }) else { return "error \(want.name) never went away" }
+            }
+            guard let l = make(want) else { return "error \(want.name) could not be made" }
+            live.append(l)
         }
         live.sort { a, b in
             rig.panels.firstIndex { $0.name == a.want.name }! < rig.panels.firstIndex { $0.name == b.want.name }!
@@ -191,11 +205,22 @@ enum Displays {
         (cls as AnyObject).perform(NSSelectorFromString("alloc")).takeUnretainedValue()
     }
 
+    // pixels returns want's size in pixels, twice its points for a Retina mode.
+    static func pixels(_ want: Want) -> (w: Double, h: Double) {
+        let k = want.scale >= 2 ? 2.0 : 1.0
+        return (want.w * k, want.h * k)
+    }
+
+    // fits reports whether want's mode is no larger than l was made to take.
+    static func fits(_ want: Want, _ l: Live) -> Bool {
+        let px = pixels(want)
+        return px.w <= l.most.w && px.h <= l.most.h
+    }
+
     // make creates the display want names with its one mode, nil when the system refuses it.
     static func make(_ want: Want) -> Live? {
         guard let c = classes() else { return nil }
-        let retina = want.scale >= 2
-        let px = (w: want.w * (retina ? 2 : 1), h: want.h * (retina ? 2 : 1))
+        let px = pixels(want)
         let d = c.descriptor.init()
         d.setValue(DispatchQueue.main, forKey: "queue")
         d.setValue("Moorings \(want.name)", forKey: "name")
@@ -215,7 +240,7 @@ enum Displays {
             apply(want, to: made),
             let id = (made.value(forKey: "displayID") as? NSNumber)?.uint32Value, id != 0
         else { return nil }
-        return Live(want: want, display: made, id: id)
+        return Live(want: want, display: made, id: id, most: px)
     }
 
     // stable hashes name with FNV-1a, so a display made again under the same name carries the same
