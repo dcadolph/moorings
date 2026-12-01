@@ -198,7 +198,9 @@ extension MacHost {
         events: MacEvents(store: store), grid: GridPanel(), badge: BadgePanel())
     let engine = Engine(platform: platform, features: .all)
     host.drag = engine.drag
-    let report = ScenarioReport(host: "mac", results: Scenarios.run(engine, host: host, from: Scenarios.displays))
+    // Each failure prints as it is recorded, so a run the runner stops still says why.
+    let results = Scenarios.run(engine, host: host, from: Scenarios.displays) { print("  FAIL now \($0)") }
+    let report = ScenarioReport(host: "mac", results: results)
     for r in report.results {
         print("display scenario \(r.name): \(r.skipped.map { "skipped, \($0)" } ?? r.notes.joined(separator: "; "))")
         for f in r.failures {

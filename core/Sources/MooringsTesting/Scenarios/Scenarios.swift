@@ -92,6 +92,8 @@ public final class Stage {
     public let host: ScenarioHost
     // skew widens the strip the scenarios expect by this many points, their negative control.
     public let skew: Double
+    // heard is told each failure as it is recorded, nil when no one listens.
+    let heard: ((ScenarioFailure) -> Void)?
     // name names the scenario running.
     var name = ""
     // failures lists the rules broken so far.
@@ -115,11 +117,15 @@ public final class Stage {
     // drops lists each drag's drop: the window and what it dropped on.
     var drops: [(id: WindowID, on: SnapDrop?)] = []
 
-    // init builds a stage on engine and host whose expected strip is skew points wider.
-    public init(engine: Engine, host: ScenarioHost, skew: Double = 0) {
+    // init builds a stage on engine and host whose expected strip is skew points wider, which tells
+    // heard each failure as it is recorded.
+    public init(
+        engine: Engine, host: ScenarioHost, skew: Double = 0, heard: ((ScenarioFailure) -> Void)? = nil
+    ) {
         self.engine = engine
         self.host = host
         self.skew = skew
+        self.heard = heard
     }
 
     // skip records that the host cannot run the scenario, and why.
@@ -129,7 +135,9 @@ public final class Stage {
 
     // fail records a broken rule.
     func fail(_ rule: String, _ detail: String) {
-        failures.append(ScenarioFailure(scenario: name, rule: rule, detail: detail))
+        let failure = ScenarioFailure(scenario: name, rule: rule, detail: detail)
+        failures.append(failure)
+        heard?(failure)
     }
 
     // note records a measured frame.
@@ -367,13 +375,14 @@ public enum Scenarios {
 
     // run runs every scenario of list named in only, every one when only is empty, on engine and host, and
     // returns each result. A scenario that needs a feature the engine lacks, or a window the host
-    // cannot open, is skipped with the reason. The engine listens for window events while they run;
-    // its observers and choices are put back after.
+    // cannot open, is skipped with the reason. Each failure is told to heard as it is recorded. The
+    // engine listens for window events while they run; its observers and choices are put back after.
     public static func run(
         _ engine: Engine, host: ScenarioHost, only: Set<String> = [], skew: Double = 0,
-        from list: [(name: String, needs: Engine.Features, run: @Sendable (Stage) -> Void)] = all
+        from list: [(name: String, needs: Engine.Features, run: @Sendable (Stage) -> Void)] = all,
+        heard: ((ScenarioFailure) -> Void)? = nil
     ) -> [ScenarioResult] {
-        let stage = Stage(engine: engine, host: host, skew: skew)
+        let stage = Stage(engine: engine, host: host, skew: skew, heard: heard)
         let saved = stage.record()
         let choices = engine.anchors.choices
         engine.listen()

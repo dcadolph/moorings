@@ -59,6 +59,18 @@ final class ScenarioRig {
         results.first?.failures.map(\.rule) == ["a pinned window reads back at its strip within 2 s, 1 point"])
 }
 
+// Test 8: The run tells heard each failure as it is recorded, the same failures its result holds, and
+// a passing run tells it nothing.
+@Test func testScenariosHeardFailures() {
+    let rig = ScenarioRig()
+    var heard: [ScenarioFailure] = []
+    _ = Scenarios.run(rig.engine, host: rig.host, only: ["pinPlacesOnStrip"], skew: 1) { heard.append($0) }
+    #expect(heard.isEmpty)
+    let results = Scenarios.run(rig.engine, host: rig.host, only: ["pinPlacesOnStrip"], skew: 2) { heard.append($0) }
+    #expect(!heard.isEmpty)
+    #expect(heard == results.first?.failures)
+}
+
 // Test 6: An engine with no routed features skips the stash, organize, badge and workspace scenarios by
 // name with their reasons and runs the rest.
 @Test func testScenariosSkipMissingFeature() {
