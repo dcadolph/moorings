@@ -41,6 +41,10 @@ public protocol WindowStore: AnyObject {
     // exitFullScreen asks the window to leave full screen; a platform without a full screen mode
     // does nothing.
     func exitFullScreen(_ id: WindowID)
+    // isMinimized reports whether the window is minimized, which a scan leaves out.
+    func isMinimized(_ id: WindowID) -> Bool
+    // unminimize shows the minimized window again at frame without focusing it.
+    func unminimize(_ id: WindowID, to frame: Frame)
 }
 
 extension WindowStore {
@@ -49,6 +53,13 @@ extension WindowStore {
 
     // window has no cheaper read than a scan, so the caller scans.
     public func window(_ id: WindowID, screens: Screens) -> WindowInfo? { nil }
+
+    // isMinimized is false on a platform that never minimizes a window for a display that left, as
+    // macOS moves those windows to a display that stays.
+    public func isMinimized(_ id: WindowID) -> Bool { false }
+
+    // unminimize does nothing on a platform that never minimizes a window for a display that left.
+    public func unminimize(_ id: WindowID, to frame: Frame) {}
 
     // position moves the window to x, y at the size it has now, for a store with no cheaper way.
     public func position(_ id: WindowID, x: Double, y: Double) {

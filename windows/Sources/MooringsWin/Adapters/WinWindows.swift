@@ -125,6 +125,19 @@ final class WinWindows: WindowStore {
         _ = ShowWindow(hwnd, SW_MINIMIZE)
     }
 
+    // isMinimized reports whether the window is minimized, false when it is gone.
+    func isMinimized(_ id: WindowID) -> Bool {
+        guard let hwnd = Self.hwnd(id) else { return false }
+        return IsIconic(hwnd)
+    }
+
+    // unminimize shows the minimized window without activating it, then places it at frame.
+    func unminimize(_ id: WindowID, to frame: Frame) {
+        guard let hwnd = Self.hwnd(id), IsIconic(hwnd) else { return }
+        _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE)
+        move(id, to: frame)
+    }
+
     // close asks the window to close as its close button would.
     func close(_ id: WindowID) {
         guard let hwnd = Self.hwnd(id) else { return }

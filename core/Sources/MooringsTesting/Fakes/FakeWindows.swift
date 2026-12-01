@@ -62,6 +62,7 @@ public final class FakeWindows: WindowStore {
         case minimize(WindowID)
         case close(WindowID)
         case exitFullScreen(WindowID)
+        case unminimize(WindowID, Frame)
     }
 
     // windows lists the windows front to back.
@@ -218,6 +219,32 @@ public final class FakeWindows: WindowStore {
         calls.append(.minimize(id))
         guard let i = index(id) else { return }
         windows[i].minimized = true
+        if focusedID == id {
+            focusedID = nil
+        }
+    }
+
+    // isMinimized reports whether the window is minimized, false when it is gone.
+    public func isMinimized(_ id: WindowID) -> Bool {
+        index(id).map { windows[$0].minimized } ?? false
+    }
+
+    // unminimize shows the minimized window at frame and leaves the focus where it is.
+    public func unminimize(_ id: WindowID, to frame: Frame) {
+        calls.append(.unminimize(id, frame))
+        guard let i = index(id), windows[i].minimized else { return }
+        windows[i].minimized = false
+        windows[i].frame = frame
+        onEvent?(.shown(id))
+    }
+
+    // fold minimizes the window from outside the store, as a system does, and records no call. at is
+    // where the store then reads the window, as Windows parks a minimized window off screen, nil to
+    // keep the frame it had.
+    public func fold(_ id: WindowID, at: Frame? = nil) {
+        guard let i = index(id) else { return }
+        windows[i].minimized = true
+        windows[i].frame = at ?? windows[i].frame
         if focusedID == id {
             focusedID = nil
         }
