@@ -63,6 +63,13 @@ enum Displays {
     // quiet is how long the probe lets the system settle after a display leaves, before it changes
     // the arrangement again.
     static let quiet = 0.3
+    // listing is how long the probe waits for the system to list a new display's modes.
+    static let listing = 2.0
+    // largest holds the largest size in pixels each named display has been made to take. The system
+    // remembers a monitor's last mode by its identity and restores it when the monitor comes back, and
+    // a display made too small for that mode never comes online, so a display made again takes at
+    // least every size it took before, as one physical panel does.
+    static var largest: [String: (w: Double, h: Double)] = [:]
 
     // serve answers commands on stdin until quit or the end of input, then takes every display away.
     static func serve() -> Int32 {
@@ -136,8 +143,8 @@ enum Displays {
         }
         let ids = Set(live.map(\.id))
         guard wait({ ids.isSubset(of: Set(online())) }) else { return "error the displays never came online" }
-        for l in live where l.want.scale >= 2 && CGDisplayBounds(l.id).width != l.want.w {
-            if let error = retina(l) {
+        for l in live where CGDisplayBounds(l.id).size != CGSize(width: l.want.w, height: l.want.h) {
+            if let error = choose(l) {
                 return "error \(error)"
             }
         }
@@ -150,9 +157,9 @@ enum Displays {
         return (shown ? "attached " : "error the system lists ") + frames.joined(separator: "; ")
     }
 
-    // wait pumps the run loop until done or the attach time runs out, and reports whether done came.
-    static func wait(_ done: () -> Bool) -> Bool {
-        let until = Date(timeIntervalSinceNow: seconds)
+    // wait pumps the run loop until done or within seconds run out, and reports whether done came.
+    static func wait(within: Double = seconds, _ done: () -> Bool) -> Bool {
+        let until = Date(timeIntervalSinceNow: within)
         while !done() {
             guard Date() < until else { return false }
             pump(0.05)
@@ -210,31 +217,43 @@ enum Displays {
         return done == .success ? nil : "the arrangement was refused: \(done.rawValue)"
     }
 
-    // retina sets l's display to the Retina mode its want names, which the system offers but does not
-    // pick, since it picks the mode with one pixel per point. It returns why it failed, nil when it
-    // did not.
-    static func retina(_ l: Live) -> String? {
+    // choose sets l's display to the mode its want names. The system can pick another mode the
+    // display offers: the one with one pixel per point on a Retina display, or the one it remembers
+    // for that monitor. A new display's modes can take a moment to be listed, and a mode can be listed
+    // without being usable on the desktop, so it waits for a usable match. The switch can finish
+    // after the system reports an error, so the display's size decides. It returns why it failed,
+    // nil when it did not.
+    static func choose(_ l: Live) -> String? {
         let px = pixels(l.want)
+        let size = CGSize(width: l.want.w, height: l.want.h)
         let options = [kCGDisplayShowDuplicateLowResolutionModes as String: true] as CFDictionary
-        let modes = (CGDisplayCopyAllDisplayModes(l.id, options) as? [CGDisplayMode]) ?? []
-        let match = modes.first { m in
+        let exact = { (m: CGDisplayMode) in
             m.width == Int(l.want.w) && m.height == Int(l.want.h) && m.pixelWidth == Int(px.w)
-                && m.pixelHeight == Int(px.h)
+                && m.pixelHeight == Int(px.h) && m.isUsableForDesktopGUI()
         }
-        guard let mode = match else {
-            let show = { (m: CGDisplayMode) in "\(m.width)x\(m.height)@\(m.pixelWidth)x\(m.pixelHeight)" }
-            let plain = (CGDisplayCopyAllDisplayModes(l.id, nil) as? [CGDisplayMode]) ?? []
-            let now = CGDisplayCopyDisplayMode(l.id).map(show) ?? "none"
-            return "\(l.want.name) offers no Retina mode: now \(now); with duplicates "
-                + modes.map(show).joined(separator: ", ") + "; without " + plain.map(show).joined(separator: ", ")
+        var modes: [CGDisplayMode] = []
+        _ = wait(within: listing) {
+            modes = (CGDisplayCopyAllDisplayModes(l.id, options) as? [CGDisplayMode]) ?? []
+            return modes.contains(where: exact) || CGDisplayBounds(l.id).size == size
+        }
+        if CGDisplayBounds(l.id).size == size {
+            return nil
+        }
+        let show = { (m: CGDisplayMode) in
+            "\(m.width)x\(m.height)@\(m.pixelWidth)x\(m.pixelHeight)\(m.isUsableForDesktopGUI() ? "" : " unusable")"
+        }
+        let now = CGDisplayCopyDisplayMode(l.id).map(show) ?? "none"
+        guard let mode = modes.first(where: exact) else {
+            let listed = modes.isEmpty ? "no modes listed" : modes.map(show).joined(separator: ", ")
+            return "\(l.want.name) offers no \(Int(size.width))x\(Int(size.height)) mode at \(Int(px.w)) pixels: "
+                + "now \(now); \(listed)"
         }
         var config: CGDisplayConfigRef?
         guard CGBeginDisplayConfiguration(&config) == .success, let config else { return "no configuration" }
         CGConfigureDisplayWithDisplayMode(config, l.id, mode, nil)
         let done = CGCompleteDisplayConfiguration(config, .forSession)
-        guard done == .success else { return "\(l.want.name) refused its Retina mode: \(done.rawValue)" }
-        guard wait({ CGDisplayBounds(l.id).width == l.want.w }) else {
-            return "\(l.want.name) never took its Retina mode"
+        guard wait({ CGDisplayBounds(l.id).size == size }) else {
+            return "\(l.want.name) never took \(show(mode)): now \(now), the switch returned \(done.rawValue)"
         }
         return nil
     }
@@ -276,12 +295,18 @@ enum Displays {
     static func make(_ want: Want) -> Live? {
         guard let c = classes() else { return nil }
         let px = pixels(want)
+        let before = largest[want.name] ?? px
+        let most = (w: max(px.w, before.w), h: max(px.h, before.h))
+        largest[want.name] = most
         let d = c.descriptor.init()
         d.setValue(DispatchQueue.main, forKey: "queue")
         d.setValue("Moorings \(want.name)", forKey: "name")
-        d.setValue(NSNumber(value: UInt32(px.w)), forKey: "maxPixelsWide")
-        d.setValue(NSNumber(value: UInt32(px.h)), forKey: "maxPixelsHigh")
-        let mm = NSSize(width: px.w / 110 * 25.4, height: px.h / 110 * 25.4)
+        d.setValue(NSNumber(value: UInt32(most.w)), forKey: "maxPixelsWide")
+        d.setValue(NSNumber(value: UInt32(most.h)), forKey: "maxPixelsHigh")
+        // A Retina panel is as dense as a 14-inch MacBook Pro's, since the system offers a display it
+        // sees as sparse its mode with one pixel per point first. Others are a desk monitor's density.
+        let ppi = want.scale >= 2 ? 254.0 : 110.0
+        let mm = NSSize(width: px.w / ppi * 25.4, height: px.h / ppi * 25.4)
         d.setValue(NSValue(size: mm), forKey: "sizeInMillimeters")
         d.setValue(NSNumber(value: UInt32(0x4D4F)), forKey: "vendorID")
         let tag = stable(want.name)
@@ -295,7 +320,7 @@ enum Displays {
             apply(want, to: made),
             let id = (made.value(forKey: "displayID") as? NSNumber)?.uint32Value, id != 0
         else { return nil }
-        return Live(want: want, display: made, id: id, most: px)
+        return Live(want: want, display: made, id: id, most: most)
     }
 
     // stable hashes name with FNV-1a, so a display made again under the same name carries the same
