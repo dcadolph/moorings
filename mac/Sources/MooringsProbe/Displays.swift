@@ -136,6 +136,11 @@ enum Displays {
         }
         let ids = Set(live.map(\.id))
         guard wait({ ids.isSubset(of: Set(online())) }) else { return "error the displays never came online" }
+        for l in live where l.want.scale >= 2 && CGDisplayBounds(l.id).width != l.want.w {
+            if let error = retina(l) {
+                return "error \(error)"
+            }
+        }
         if let error = arrange() {
             return "error \(error)"
         }
@@ -200,6 +205,32 @@ enum Displays {
         }
         let done = CGCompleteDisplayConfiguration(config, .forSession)
         return done == .success ? nil : "the arrangement was refused: \(done.rawValue)"
+    }
+
+    // retina sets l's display to the Retina mode its want names, which the system offers but does not
+    // pick, since it picks the mode with one pixel per point. It returns why it failed, nil when it
+    // did not.
+    static func retina(_ l: Live) -> String? {
+        let px = pixels(l.want)
+        let options = [kCGDisplayShowDuplicateLowResolutionModes as String: true] as CFDictionary
+        let modes = (CGDisplayCopyAllDisplayModes(l.id, options) as? [CGDisplayMode]) ?? []
+        let match = modes.first { m in
+            m.width == Int(l.want.w) && m.height == Int(l.want.h) && m.pixelWidth == Int(px.w)
+                && m.pixelHeight == Int(px.h)
+        }
+        guard let mode = match else {
+            let offered = modes.map { "\($0.width)x\($0.height)@\($0.pixelWidth)" }
+            return "\(l.want.name) offers no Retina mode: " + offered.joined(separator: ", ")
+        }
+        var config: CGDisplayConfigRef?
+        guard CGBeginDisplayConfiguration(&config) == .success, let config else { return "no configuration" }
+        CGConfigureDisplayWithDisplayMode(config, l.id, mode, nil)
+        let done = CGCompleteDisplayConfiguration(config, .forSession)
+        guard done == .success else { return "\(l.want.name) refused its Retina mode: \(done.rawValue)" }
+        guard wait({ CGDisplayBounds(l.id).width == l.want.w }) else {
+            return "\(l.want.name) never took its Retina mode"
+        }
+        return nil
     }
 
     // Classes are the four CGVirtualDisplay classes.
