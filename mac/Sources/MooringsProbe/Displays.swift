@@ -190,18 +190,21 @@ enum Displays {
     }
 
     // arrange puts each live display at its origin and mirrors every other active display onto the
-    // one at the origin, in one configuration for this session. It returns why it failed, nil when
-    // it did not.
+    // one at the origin, in one configuration for this session. With no live display it changes
+    // nothing, since the system stops a mirror by itself when the display it mirrored goes, and has
+    // refused an explicit stop. It returns why it failed, nil when it did not.
     static func arrange() -> String? {
+        guard let main = live.first(where: { $0.want.x == 0 && $0.want.y == 0 })?.id else {
+            return live.isEmpty ? nil : "no display at the origin"
+        }
         var config: CGDisplayConfigRef?
         guard CGBeginDisplayConfiguration(&config) == .success, let config else { return "no configuration" }
-        let main = live.first { $0.want.x == 0 && $0.want.y == 0 }?.id
         for l in live {
             CGConfigureDisplayOrigin(config, l.id, Int32(l.want.x), Int32(l.want.y))
         }
         let mine = Set(live.map(\.id))
         for other in online() where !mine.contains(other) {
-            CGConfigureDisplayMirrorOfDisplay(config, other, main ?? kCGNullDirectDisplay)
+            CGConfigureDisplayMirrorOfDisplay(config, other, main)
         }
         let done = CGCompleteDisplayConfiguration(config, .forSession)
         return done == .success ? nil : "the arrangement was refused: \(done.rawValue)"
