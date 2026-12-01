@@ -70,6 +70,9 @@ enum Displays {
     // a display made too small for that mode never comes online, so a display made again takes at
     // least every size it took before, as one physical panel does.
     static var largest: [String: (w: Double, h: Double)] = [:]
+    // biggest holds the mode with the most pixels each named display has been made at, a size it
+    // really took, unlike largest, which takes the widest and the tallest from different modes.
+    static var biggest: [String: (w: Double, h: Double)] = [:]
 
     // serve answers commands on stdin until quit or the end of input, then takes every display away.
     static func serve() -> Int32 {
@@ -118,6 +121,7 @@ enum Displays {
         let dropped = live.filter { l in !rig.panels.contains { $0.name == l.want.name } }.map(\.id)
         live.removeAll { dropped.contains($0.id) }
         guard gone(dropped) else { return "error a dropped display never went away" }
+        var later: [(Live, Want)] = []
         for want in rig.panels {
             if let i = live.firstIndex(where: { $0.want.name == want.name }), fits(want, live[i]) {
                 let l = live[i]
@@ -137,12 +141,19 @@ enum Displays {
             }
             guard let l = make(want) else { return "error \(want.name) could not be made" }
             live.append(l)
+            if l.want != want {
+                later.append((l, want))
+            }
         }
         live.sort { a, b in
             rig.panels.firstIndex { $0.name == a.want.name }! < rig.panels.firstIndex { $0.name == b.want.name }!
         }
         let ids = Set(live.map(\.id))
         guard wait({ ids.isSubset(of: Set(online())) }) else { return "error the displays never came online" }
+        for (l, want) in later {
+            guard apply(want, to: l.display) else { return "error \(want.name) refused the mode" }
+            l.want = want
+        }
         for l in live where CGDisplayBounds(l.id).size != CGSize(width: l.want.w, height: l.want.h) {
             if let error = choose(l) {
                 return "error \(error)"
@@ -291,13 +302,22 @@ enum Displays {
         return px.w <= l.most.w && px.h <= l.most.h
     }
 
-    // make creates the display want names with its one mode, nil when the system refuses it.
+    // make creates the display want names with one mode, nil when the system refuses it. A name made
+    // again smaller than it ever was never comes online at the smaller size, while one made at its
+    // biggest size does and then takes the smaller mode, so such a display is made at its biggest size
+    // and attach sets want once it is online. The Live it returns holds the size it was made at.
     static func make(_ want: Want) -> Live? {
         guard let c = classes() else { return nil }
         let px = pixels(want)
         let before = largest[want.name] ?? px
         let most = (w: max(px.w, before.w), h: max(px.h, before.h))
         largest[want.name] = most
+        let big = biggest[want.name].flatMap { $0.w * $0.h > px.w * px.h ? $0 : nil } ?? px
+        biggest[want.name] = big
+        let k = px.w / want.w
+        var first = want
+        first.w = big.w / k
+        first.h = big.h / k
         let d = c.descriptor.init()
         d.setValue(DispatchQueue.main, forKey: "queue")
         d.setValue("Moorings \(want.name)", forKey: "name")
@@ -305,8 +325,9 @@ enum Displays {
         d.setValue(NSNumber(value: UInt32(most.h)), forKey: "maxPixelsHigh")
         // A Retina panel is as dense as a 14-inch MacBook Pro's, since the system offers a display it
         // sees as sparse its mode with one pixel per point first. Others are a desk monitor's density.
+        // The size follows the largest mode, so a display made again keeps the same physical size.
         let ppi = want.scale >= 2 ? 254.0 : 110.0
-        let mm = NSSize(width: px.w / ppi * 25.4, height: px.h / ppi * 25.4)
+        let mm = NSSize(width: most.w / ppi * 25.4, height: most.h / ppi * 25.4)
         d.setValue(NSValue(size: mm), forKey: "sizeInMillimeters")
         d.setValue(NSNumber(value: UInt32(0x4D4F)), forKey: "vendorID")
         let tag = stable(want.name)
@@ -317,10 +338,10 @@ enum Displays {
         guard let imp = class_getMethodImplementation(c.display, sel),
             let object = unsafeBitCast(imp, to: Init.self)(allocated(c.display), sel, d)?.takeRetainedValue(),
             let made = object as? NSObject,
-            apply(want, to: made),
+            apply(first, to: made),
             let id = (made.value(forKey: "displayID") as? NSNumber)?.uint32Value, id != 0
         else { return nil }
-        return Live(want: want, display: made, id: id, most: most)
+        return Live(want: first, display: made, id: id, most: most)
     }
 
     // stable hashes name with FNV-1a, so a display made again under the same name carries the same
