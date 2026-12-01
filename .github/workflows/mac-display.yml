@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  display:
+  trace:
     runs-on: macos-15
     timeout-minutes: 40
     continue-on-error: ${{ github.event_name == 'push' }}
@@ -59,10 +59,9 @@ jobs:
       # The trace: the probe gets the rigs displayHostPick asks for, in its order, then the empty rig
       # its last attach sends, one line at a time from bash. Each answer is printed as it comes, so if
       # the runner goes down, the last rig sent is the one it died on. An error answer does not stop
-      # the trace, and the step does not stop the scenarios below.
+      # the trace. It runs in its own job, so a runner the trace takes down never hides the scenarios.
       - name: Rig trace
         timeout-minutes: 8
-        continue-on-error: true
         run: |
           set -uo pipefail
           trap '' PIPE
@@ -140,6 +139,56 @@ jobs:
           cat "$errors"
           echo "check: $n rigs sent, $bad without an attached answer"
           [ "$bad" -eq 0 ] && [ "$status" -eq 0 ]
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-display-trace
+          path: ${{ runner.temp }}/report
+          if-no-files-found: ignore
+
+  display:
+    runs-on: macos-15
+    timeout-minutes: 40
+    continue-on-error: ${{ github.event_name == 'push' }}
+    defaults:
+      run:
+        working-directory: mac
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build
+        run: swift build -Xswiftc -warnings-as-errors
+
+      - name: Probe
+        run: make probe
+
+      # The control: before the probe adds anything, the runner lists only its own screens, and none
+      # is 5120 wide, so a 5120x1440 display seen later is the probe's.
+      - name: Displays before
+        run: |
+          set -euo pipefail
+          system_profiler SPDisplaysDataType | tee "$RUNNER_TEMP/displays-before.txt"
+          if grep -q "5120 x 1440" "$RUNNER_TEMP/displays-before.txt"; then
+            echo "a 5120x1440 display is listed before the probe ran"
+            exit 1
+          fi
+          echo "check: before the probe, no 5120x1440 display"
+
+      # The spike: the probe makes the Samsung and the Arzopa and the system lists them, or the run
+      # stops here with the probe's own words, since every scenario below depends on it.
+      - name: Virtual displays come online
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          probe=".build/MooringsProbe.app/Contents/MacOS/MooringsProbe"
+          rig='{"panels":[{"name":"Samsung ultrawide","x":0,"y":0,"w":5120,"h":1440,"scale":1},{"name":"Arzopa portable","x":5120,"y":0,"w":1920,"h":1080,"scale":1}]}'
+          out="$(printf 'attach %s\nquit\n' "$rig" | "$probe" --displays)"
+          echo "$out"
+          echo "$out" | grep -q '^ready$' || { echo "the probe never said ready"; exit 1; }
+          echo "$out" | grep -q '^attached .*0,0 5120x1440' || { echo "the system did not list the Samsung"; exit 1; }
+          echo "$out" | grep -q '5120,0 1920x1080' || { echo "the system did not list the Arzopa"; exit 1; }
+          echo "check: the probe's Samsung and Arzopa came online at their origins"
 
       - name: Display scenarios
         timeout-minutes: 25
