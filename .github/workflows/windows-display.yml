@@ -259,7 +259,7 @@ jobs:
           $code = $LASTEXITCODE
           $out | ForEach-Object { Write-Host "  $_" }
           $out | Set-Content (Join-Path $env:RUNNER_TEMP 'report\windows.log')
-          $sum = @($out -match '^scenarios: ')[0]
+          $sum = @($out -match '^scenarios: \d+ run, ')[0]
           if ($code -ne 0 -or $sum -ne 'scenarios: 8 run, 0 failed') { throw "display scenarios: $sum, exit $code" }
           Write-Host "  check: every display scenario ran and passed on the Win32 adapters"
 
