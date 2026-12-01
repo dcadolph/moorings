@@ -56,6 +56,85 @@ jobs:
           echo "$out" | grep -q '5120,0 1920x1080' || { echo "the system did not list the Arzopa"; exit 1; }
           echo "check: the probe's Samsung and Arzopa came online at their origins"
 
+      # The trace: the probe gets the rigs displayHostPick asks for, in its order, then the empty rig
+      # its last attach sends, one line at a time from bash. Each answer is printed as it comes, so if
+      # the runner goes down, the last rig sent is the one it died on. An error answer does not stop
+      # the trace, and the step does not stop the scenarios below.
+      - name: Rig trace
+        timeout-minutes: 8
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          trap '' PIPE
+          probe=".build/MooringsProbe.app/Contents/MacOS/MooringsProbe"
+          mkdir -p "$RUNNER_TEMP/report"
+          answers="$RUNNER_TEMP/report/rig-trace-answers.txt"
+          errors="$RUNNER_TEMP/report/rig-trace-stderr.txt"
+          fifo="$RUNNER_TEMP/probe-in"
+          rm -f "$fifo"
+          mkfifo "$fifo"
+          "$probe" --displays <"$fifo" >"$answers" 2>"$errors" &
+          pid=$!
+          exec 3>"$fifo"
+          seen=0
+          # answer waits up to 25 s for the probe's next line and prints it, or says why none came.
+          answer() {
+            local until=$((SECONDS + 25))
+            while [ "$(wc -l <"$answers" | tr -d ' ')" -le "$seen" ]; do
+              if ! kill -0 "$pid" 2>/dev/null; then
+                echo "$(date +%T) the probe exited before answering"
+                return 1
+              fi
+              if [ "$SECONDS" -ge "$until" ]; then
+                echo "$(date +%T) no answer in 25 s"
+                return 1
+              fi
+              sleep 0.2
+            done
+            seen=$((seen + 1))
+            line="$(sed -n "${seen}p" "$answers")"
+            echo "$(date +%T) $line"
+          }
+          answer || { cat "$errors"; exit 1; }
+          [ "$line" = "ready" ] || { echo "the probe never said ready"; exit 1; }
+          bad=0
+          n=0
+          while IFS=$'\t' read -r name rig; do
+            n=$((n + 1))
+            echo "$(date +%T) rig $n sent: $name"
+            if ! printf 'attach %s\n' "$rig" >&3 || ! answer; then
+              bad=$((bad + 1))
+              kill -0 "$pid" 2>/dev/null || break
+              continue
+            fi
+            case "$line" in attached*) ;; *) bad=$((bad + 1)) ;; esac
+          done <<'RIGS'
+          ultrawide alone	{"panels":[{"name":"Samsung ultrawide","x":0,"y":0,"w":5120,"h":1440,"scale":1}]}
+          ultrawide main, Arzopa right	{"panels":[{"name":"Samsung ultrawide","x":0,"y":0,"w":5120,"h":1440,"scale":1},{"name":"Arzopa portable","x":5120,"y":0,"w":1920,"h":1080,"scale":1}]}
+          ultrawide main, Arzopa left	{"panels":[{"name":"Samsung ultrawide","x":0,"y":0,"w":5120,"h":1440,"scale":1},{"name":"Arzopa portable","x":-1920,"y":0,"w":1920,"h":1080,"scale":1}]}
+          ultrawide main, Arzopa above	{"panels":[{"name":"Samsung ultrawide","x":0,"y":0,"w":5120,"h":1440,"scale":1},{"name":"Arzopa portable","x":1600,"y":-1080,"w":1920,"h":1080,"scale":1}]}
+          ultrawide main, Arzopa below	{"panels":[{"name":"Samsung ultrawide","x":0,"y":0,"w":5120,"h":1440,"scale":1},{"name":"Arzopa portable","x":1600,"y":1440,"w":1920,"h":1080,"scale":1}]}
+          Arzopa main, ultrawide right	{"panels":[{"name":"Arzopa portable","x":0,"y":0,"w":1920,"h":1080,"scale":1},{"name":"Samsung ultrawide","x":1920,"y":0,"w":5120,"h":1440,"scale":1}]}
+          Arzopa main, ultrawide right, bar on main only	{"panels":[{"name":"Arzopa portable","x":0,"y":0,"w":1920,"h":1080,"scale":1},{"name":"Samsung ultrawide","x":1920,"y":0,"w":5120,"h":1440,"scale":1}]}
+          ultrawide main, Arzopa portrait right	{"panels":[{"name":"Samsung ultrawide","x":0,"y":0,"w":5120,"h":1440,"scale":1},{"name":"Arzopa portable","x":5120,"y":0,"w":1080,"h":1920,"scale":1}]}
+          laptop main, ultrawide above, Arzopa right	{"panels":[{"name":"MacBook Pro built-in","x":0,"y":0,"w":1512,"h":982,"scale":2},{"name":"Samsung ultrawide","x":-1804,"y":-1440,"w":5120,"h":1440,"scale":1},{"name":"Arzopa portable","x":1512,"y":0,"w":1920,"h":1080,"scale":1}]}
+          laptop main, Arzopa right	{"panels":[{"name":"MacBook Pro built-in","x":0,"y":0,"w":1512,"h":982,"scale":2},{"name":"Arzopa portable","x":1512,"y":0,"w":1920,"h":1080,"scale":1}]}
+          Arzopa alone	{"panels":[{"name":"Arzopa portable","x":0,"y":0,"w":1920,"h":1080,"scale":1}]}
+          ultrawide scaled to 3840x1080	{"panels":[{"name":"Samsung ultrawide","x":0,"y":0,"w":3840,"h":1080,"scale":1.33}]}
+          3440x1440 ultrawide, Arzopa left	{"panels":[{"name":"3440x1440 ultrawide","x":0,"y":0,"w":3440,"h":1440,"scale":1},{"name":"Arzopa portable","x":-1920,"y":0,"w":1920,"h":1080,"scale":1}]}
+          ultrawide main at 125 percent, Arzopa right at 150 percent	{"panels":[{"name":"Samsung ultrawide","x":0,"y":0,"w":5120,"h":1440,"scale":1.25},{"name":"Arzopa portable","x":5120,"y":0,"w":1920,"h":1080,"scale":1.5}]}
+          the host's own display	{"panels":[]}
+          RIGS
+          if kill -0 "$pid" 2>/dev/null; then
+            printf 'quit\n' >&3
+          fi
+          exec 3>&-
+          wait "$pid" && status=0 || status=$?
+          echo "probe exit $status"
+          cat "$errors"
+          echo "check: $n rigs sent, $bad without an attached answer"
+          [ "$bad" -eq 0 ] && [ "$status" -eq 0 ]
+
       - name: Display scenarios
         timeout-minutes: 25
         run: |
