@@ -222,8 +222,11 @@ enum Displays {
                 && m.pixelHeight == Int(px.h)
         }
         guard let mode = match else {
-            let offered = modes.map { "\($0.width)x\($0.height)@\($0.pixelWidth)" }
-            return "\(l.want.name) offers no Retina mode: " + offered.joined(separator: ", ")
+            let show = { (m: CGDisplayMode) in "\(m.width)x\(m.height)@\(m.pixelWidth)x\(m.pixelHeight)" }
+            let plain = (CGDisplayCopyAllDisplayModes(l.id, nil) as? [CGDisplayMode]) ?? []
+            let now = CGDisplayCopyDisplayMode(l.id).map(show) ?? "none"
+            return "\(l.want.name) offers no Retina mode: now \(now); with duplicates "
+                + modes.map(show).joined(separator: ", ") + "; without " + plain.map(show).joined(separator: ", ")
         }
         var config: CGDisplayConfigRef?
         guard CGBeginDisplayConfiguration(&config) == .success, let config else { return "no configuration" }
