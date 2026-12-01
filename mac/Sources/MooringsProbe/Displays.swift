@@ -60,6 +60,9 @@ enum Displays {
     static var live: [Live] = []
     // seconds is how long an attach waits for the system to list the displays it asked for.
     static let seconds = 8.0
+    // quiet is how long the probe lets the system settle after a display leaves, before it changes
+    // the arrangement again.
+    static let quiet = 0.3
 
     // serve answers commands on stdin until quit or the end of input, then takes every display away.
     static func serve() -> Int32 {
@@ -102,15 +105,19 @@ enum Displays {
     // rig's main one, waits for the system to list them, and returns the answer line. A display whose
     // new mode is larger than it was made to take is unplugged and made again, since applying such a
     // mode makes the system drop the display. A display that refuses its mode is let go, so the probe
-    // holds only displays the system still has.
+    // holds only displays the system still has. Every display let go is gone from the system before
+    // the arrangement changes again, since arranging while one is still leaving has ended the session.
     static func attach(_ rig: Rig) -> String {
-        live.removeAll { l in !rig.panels.contains { $0.name == l.want.name } }
+        let dropped = live.filter { l in !rig.panels.contains { $0.name == l.want.name } }.map(\.id)
+        live.removeAll { dropped.contains($0.id) }
+        guard gone(dropped) else { return "error a dropped display never went away" }
         for want in rig.panels {
             if let i = live.firstIndex(where: { $0.want.name == want.name }), fits(want, live[i]) {
                 let l = live[i]
                 if l.want.w != want.w || l.want.h != want.h || l.want.scale != want.scale {
                     guard apply(want, to: l.display) else {
-                        live.remove(at: i)
+                        let old = live.remove(at: i).id
+                        _ = gone([old])
                         return "error \(want.name) refused the mode"
                     }
                 }
@@ -119,7 +126,7 @@ enum Displays {
             }
             if let i = live.firstIndex(where: { $0.want.name == want.name }) {
                 let old = live.remove(at: i).id
-                guard wait({ !online().contains(old) }) else { return "error \(want.name) never went away" }
+                guard gone([old]) else { return "error \(want.name) never went away" }
             }
             guard let l = make(want) else { return "error \(want.name) could not be made" }
             live.append(l)
@@ -145,6 +152,17 @@ enum Displays {
             guard Date() < until else { return false }
             pump(0.05)
         }
+        return true
+    }
+
+    // gone waits until none of ids is online, then lets the system settle, and reports whether they
+    // left in time.
+    static func gone(_ ids: [CGDirectDisplayID]) -> Bool {
+        if ids.isEmpty {
+            return true
+        }
+        guard wait({ Set(online()).isDisjoint(with: ids) }) else { return false }
+        pump(quiet)
         return true
     }
 
