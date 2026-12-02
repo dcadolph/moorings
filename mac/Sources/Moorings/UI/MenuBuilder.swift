@@ -425,6 +425,16 @@ struct MenuBuilder {
             items.append(.separator())
         }
         items.append(
+            ActionItem(
+                "Cover the slot",
+                tip: "Let \(name) take the whole slot over its other apps. Clicking one of them sends \(name) to "
+                    + "the Dock, and switching to \(name) brings it back. Option-click its green button does the same.",
+                checked: anchors.isCover(bundle)
+            ) {
+                anchors.toggleCover(bundle)
+                app.engine.save()
+            })
+        items.append(
             ActionItem("Unanchor", tip: "Free the place \(name) holds. Its window stays where it is.") {
                 anchors.unanchor(bundle)
                 app.engine.save()

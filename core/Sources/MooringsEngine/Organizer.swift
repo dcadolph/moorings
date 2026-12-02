@@ -112,6 +112,11 @@ public final class Organizer {
             else { return false }
             platform.windows.raise(next)
             return true
+        case Tile.fillSlotName:
+            guard anchors.slot(of: win.bundle) != nil else { return false }
+            anchors.toggleCover(win.bundle)
+            engine.save()
+            return true
         case "cycle-channel-windows", "cycle-channel-windows-backward":
             return cycleChannel(scan, win, screens, backward: name == "cycle-channel-windows-backward")
         case "reverse-all":

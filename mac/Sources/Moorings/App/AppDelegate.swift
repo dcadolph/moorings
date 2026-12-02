@@ -347,7 +347,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // the green button of an anchored window keeps its lift.
     private func buttonDown(_ p: CGPoint, flags: CGEventFlags) -> Bool {
         let choices = engine.anchors.choices
-        guard !choices.buttonClicks.isEmpty, !choices.paused, hotkeys.enabled, windows.trusted,
+        guard !choices.paused, hotkeys.enabled, windows.trusted,
             let modifier = ButtonClicks.modifier(
                 shift: flags.contains(.maskShift),
                 option: flags.contains(.maskAlternate),
@@ -362,9 +362,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let hit = windows.button(p, top: top.id), hit.id == top.id, let button = WindowButton(subrole: hit.subrole),
             let name = ButtonClicks.action(
                 choices.buttonClicks, button, modifier,
-                sizes: Set(Bindings(choices).sizes.map(\.name)))
+                sizes: Set(Bindings(choices).sizes.map(\.name)), pinned: engine.anchors.holds(hit.id))
         else { return false }
-        if button == .green {
+        if button == .green, name != Tile.fillSlotName {
             switch engine.anchors.zoomClick(point, option: flags.contains(.maskAlternate), front: front) {
             case .lift, .lower, .remoor: return false
             default: break
@@ -806,6 +806,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         refreshShortcuts(front: app.map { $0.bundleIdentifier })
+        if let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            engine.activated(app.bundleIdentifier)
+        }
     }
 
     // screensChanged says how to anchor an app when nothing is anchored yet. The engine hears the

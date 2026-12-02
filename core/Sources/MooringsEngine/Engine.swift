@@ -217,6 +217,14 @@ public final class Engine {
         platform.pointer.primaryDown || hover.active || drag.following
     }
 
+    // activated tells the anchors which app the platform just brought to the front, so a cover comes
+    // up or goes down on the next pass even when its window is minimized.
+    public func activated(_ bundle: String?) {
+        guard let bundle else { return }
+        anchors.activatedApp = bundle
+        passes.moor()
+    }
+
     // wake marks windows as changing, so passes run until they settle and read every app.
     public func wake() {
         passes.wake()

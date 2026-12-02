@@ -143,6 +143,7 @@ extension ActionRunner {
         "cycle-stacked-windows-backward": "Bring the previous window stacked at the front window's corner forward.",
         "cycle-slot-windows": "Bring the next window of the front window's slot forward.",
         "cycle-slot-windows-backward": "Bring the previous window of the front window's slot forward.",
+        Tile.fillSlotName: "Make the front anchored app cover its whole slot, or put it back among the slot's tiles.",
         "reverse-all": "Mirror the free windows on the front window's display left to right.",
         Tiling.cycleName: "Step to the next tiling layout.",
         "grow-main": "Give the main window more of the area in the tall and wide layouts.",

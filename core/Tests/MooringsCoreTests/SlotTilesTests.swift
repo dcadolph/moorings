@@ -304,3 +304,86 @@ func stubbornPass(
     world.pass(anchors)
     #expect(world.minimized.isEmpty)
 }
+
+// Swift only: a cover app takes the whole slot over the slot's tiles. Focus on a tile of its slot
+// sends it down, focus in the channel leaves it be, and its app coming to the front brings it back
+// over the slot. Turning the cover off puts it back among the tiles.
+@Test func testSlotTilesCoverRules() {
+    let anchors = Anchors(
+        choices: Choices(slots: [.leftTop: ["a", "b", "w"], .leftBottom: ["d"]], widths: deskWidths))
+    var world = TestWorld()
+    let a = world.add("a", Frame(x: 2000, y: 200, w: 800, h: 600))
+    world.add("b", Frame(x: 2100, y: 200, w: 800, h: 600))
+    let w = world.add("w", Frame(x: 2200, y: 200, w: 800, h: 600))
+    world.add("d", Frame(x: 2300, y: 200, w: 800, h: 600))
+    let free = world.add("free", Frame(x: 2400, y: 200, w: 800, h: 600))
+    world.pass(anchors)
+    world.focused = w
+    #expect(anchors.toggleCover("w"))
+    world.clock += 1
+    world.pass(anchors)
+    #expect(world.frame(w) == Frame(x: 0, y: 25, w: 1382, h: 707))
+    #expect(world.frame(a) == Frame(x: 0, y: 25, w: 691, h: 707))
+    world.focused = free
+    world.clock += 1
+    world.pass(anchors)
+    #expect(world.minimized.isEmpty)
+    world.focused = a
+    world.clock += 1
+    world.pass(anchors)
+    #expect(world.minimized.map(\.id) == [w])
+    world.clock += 1
+    world.pass(anchors)
+    #expect(world.minimized.map(\.id) == [w])
+    anchors.activatedApp = "w"
+    world.clock += 1
+    world.pass(anchors)
+    #expect(world.minimized.isEmpty)
+    #expect(world.frame(w) == Frame(x: 0, y: 25, w: 1382, h: 707))
+    #expect(!anchors.toggleCover("w"))
+    world.focused = w
+    world.clock += 1
+    world.pass(anchors)
+    #expect(world.frame(w) == Frame(x: 921, y: 25, w: 461, h: 707))
+}
+
+// Swift only: a cover window that opens while another app is in front starts in the Dock, and one
+// that opens in front stays up.
+@Test func testSlotTilesCoverOpensBehind() {
+    var choices = Choices(slots: [.leftTop: ["a", "w"], .leftBottom: ["d"]], widths: deskWidths)
+    choices.covers = ["w"]
+    let anchors = Anchors(choices: choices)
+    var world = TestWorld()
+    let a = world.add("a", Frame(x: 2000, y: 200, w: 800, h: 600))
+    let w = world.add("w", Frame(x: 2200, y: 200, w: 800, h: 600))
+    world.add("d", Frame(x: 2300, y: 200, w: 800, h: 600))
+    world.focused = a
+    world.pass(anchors)
+    #expect(world.minimized.map(\.id) == [w])
+    #expect(world.frame(a) == Frame(x: 0, y: 25, w: 1382, h: 707))
+    let w2 = WindowID(99)
+    world.windows.append(
+        WindowInfo(id: w2, bundle: "w", frame: Frame(x: 2500, y: 200, w: 800, h: 600), onHost: true, isMain: true))
+    world.focused = w2
+    world.clock += 1
+    world.pass(anchors)
+    #expect(!world.minimized.map(\.id).contains(w2))
+}
+
+// Swift only: Option-click on the green button covers the slot of an anchored window by default,
+// passes on a free window, and a saved binding wins.
+@Test func testSlotTilesDefaultClick() {
+    #expect(ButtonClicks.action([:], .green, "option", pinned: true) == Tile.fillSlotName)
+    #expect(ButtonClicks.action([:], .green, "option") == nil)
+    #expect(ButtonClicks.action(["green+option": ""], .green, "option", pinned: true) == nil)
+    #expect(ButtonClicks.action([:], .green, "", pinned: true) == nil)
+}
+
+// Swift only: covers save and load, and an empty list writes no key.
+@Test func testSlotTilesCoversRoundTrip() throws {
+    var choices = Choices()
+    #expect(!String(decoding: try JSONEncoder().encode(choices), as: UTF8.self).contains("covers"))
+    choices.covers = ["com.example.cam"]
+    let back = try JSONDecoder().decode(Choices.self, from: try JSONEncoder().encode(choices))
+    #expect(back.covers == ["com.example.cam"])
+}

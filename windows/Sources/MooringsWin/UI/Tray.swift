@@ -8,6 +8,7 @@ import MooringsEngine
 enum Command: Equatable {
     case slot(SlotKey, String)
     case shift(String, Int)
+    case cover(String)
     case widths(Widths)
     case action(String)
     case tidy(Int)
@@ -138,6 +139,12 @@ final class Tray {
             }
             if current.count > 1 {
                 items.append(.separator)
+                for bundle in current {
+                    items.append(
+                        MenuItem(
+                            title: "\(appName(bundle)) covers the slot", checked: anchored.isCover(bundle),
+                            command: .cover(bundle)))
+                }
                 for (i, bundle) in current.enumerated() {
                     let name = appName(bundle)
                     items.append(MenuItem(title: "Move \(name) earlier", enabled: i > 0, command: .shift(bundle, -1)))
@@ -565,6 +572,8 @@ final class Tray {
             }
         case .shift(let bundle, let steps):
             anchors.shift(bundle, by: steps)
+        case .cover(let bundle):
+            anchors.toggleCover(bundle)
         case .widths(let w):
             anchors.setWidths(w)
         case .action(let name):

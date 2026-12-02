@@ -65,7 +65,6 @@ final class WinButtons {
     // binding sends no message. Any answer but the three buttons passes, so a window that draws its own
     // caption and answers as client keeps its native clicks.
     private func click(at p: POINT, _ choices: Choices) -> Bound? {
-        guard !choices.buttonClicks.isEmpty else { return nil }
         let held = Modifiers.now()
         guard
             let modifier = ButtonClicks.modifier(
@@ -75,7 +74,8 @@ final class WinButtons {
             let root = WindowFromPoint(p).flatMap({ GetAncestor($0, WinWatcher.root) }),
             let answer = WinDrag.hit(root, at: p), let button = Self.button(answer),
             let name = ButtonClicks.action(
-                choices.buttonClicks, button, modifier, sizes: Set(Bindings(choices).sizes.map(\.name)))
+                choices.buttonClicks, button, modifier, sizes: Set(Bindings(choices).sizes.map(\.name)),
+                pinned: app.engine.anchors.holds(WinWindows.id(root)))
         else { return nil }
         let masks = held.contains(.option) || held.contains(.command)
         return Bound(name: name, window: WinWindows.id(root), masks: masks, tick: GetTickCount64())
