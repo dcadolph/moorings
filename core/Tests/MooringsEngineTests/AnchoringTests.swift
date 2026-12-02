@@ -1,0 +1,39 @@
+import MooringsCore
+import MooringsTesting
+import Testing
+
+@testable import MooringsEngine
+
+// Swift only: anchoring an app of unknown size to a slot it does not fit tries its window in
+// place, learns the size it keeps, puts it back, and moves no window of the slot before the owner
+// answers.
+@Test func testTryAnchorAsksBeforeMoving() {
+    let rig = PassRig(slots: [.leftTop: ["iterm", "bw"], .leftBottom: ["vpn"]])
+    rig.anchors.setWidths(Widths(left: 27, right: 35))
+    let it = rig.windows.add(bundle: "iterm", frame: Frame(x: 2000, y: 200, w: 800, h: 600))
+    let bw = rig.windows.add(bundle: "bw", frame: Frame(x: 2100, y: 200, w: 800, h: 600), minW: 600)
+    rig.windows.add(bundle: "vpn", frame: Frame(x: 2200, y: 200, w: 800, h: 600))
+    let wy = rig.windows.add(bundle: "wyze", frame: Frame(x: 2300, y: 200, w: 800, h: 900), minW: 788, minH: 816)
+    for _ in 0..<4 {
+        rig.passes.moor()
+        rig.clock.advance(by: 1)
+    }
+    let start = rig.windows.frame(wy)
+    let before = [rig.windows.frame(it), rig.windows.frame(bw)]
+    let offer = rig.engine.tryAnchor("wyze", to: .leftTop)
+    #expect(offer != nil)
+    #expect(rig.anchors.choices.appSizes["wyze"] == Floor(w: 788, h: 816))
+    #expect(rig.windows.frame(wy) == start)
+    #expect([rig.windows.frame(it), rig.windows.frame(bw)] == before)
+    #expect(rig.anchors.apps(.leftTop) == ["iterm", "bw"])
+}
+
+// Swift only: an app that fits gets no offer and may be anchored at once.
+@Test func testTryAnchorFits() {
+    let rig = PassRig(slots: [.leftTop: ["iterm"], .leftBottom: ["vpn"]])
+    rig.windows.add(bundle: "iterm", frame: Frame(x: 2000, y: 200, w: 800, h: 600))
+    rig.windows.add(bundle: "vpn", frame: Frame(x: 2200, y: 200, w: 800, h: 600))
+    rig.windows.add(bundle: "notes", frame: Frame(x: 2300, y: 200, w: 800, h: 600))
+    rig.passes.moor()
+    #expect(rig.engine.tryAnchor("notes", to: .leftTop) == nil)
+}
