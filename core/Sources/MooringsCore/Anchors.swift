@@ -574,11 +574,15 @@ public final class Anchors {
     // sinking holds, by window, when Moorings last minimized it, so the window shrinking into the
     // Dock is never read as the owner moving it.
     var sinking: [WindowID: Double] = [:]
+    // rising holds, by window, when Moorings last asked a sunk window back from the Dock, so a restore
+    // the platform missed is asked again once sinkSeconds pass.
+    var rising: [WindowID: Double] = [:]
     // sinkSeconds is how long after Moorings minimizes a window the pass leaves it alone.
     static let sinkSeconds = 1.5
     // coverDown holds the cover apps whose windows moorings minimized so the slot's tiles show.
     var coverDown: Set<String> = []
-    // coverSeen holds the cover windows a pass has seen, so a new one that opens behind is sent down.
+    // coverSeen holds the cover windows a pass has seen while they live, so a new one that opens behind
+    // is sent down and one back from the Dock is not.
     var coverSeen: Set<WindowID> = []
     // lastFront is the app that was in front at the last pass that knew one.
     var lastFront: String?
@@ -1175,6 +1179,8 @@ public final class Anchors {
         sunk = sunk.filter { alive.contains($0.key) }
         shortfall = shortfall.filter { alive.contains($0.key) }
         sinking = sinking.filter { alive.contains($0.key) }
+        rising = rising.filter { alive.contains($0.key) }
+        coverSeen.formIntersection(alive)
         parts = parts.filter { alive.contains($0.key) }
         savedAt = savedAt.filter { alive.contains($0.key) }
     }
@@ -1386,6 +1392,8 @@ public final class Anchors {
                 if let t = sinking[w.id], now - t < Self.sinkSeconds {
                     continue
                 }
+                sunk[w.id] = nil
+                rising[w.id] = nil
                 // Only the window the pin held is sent back from native fullscreen. Another window
                 // of the app, such as a video player's fullscreen window, is left alone.
                 if w.isFullScreen {
@@ -1399,7 +1407,6 @@ public final class Anchors {
                 pendingFill[w.id] = nil
                 castOff.remove(w.id)
                 clamped[w.id] = nil
-                sunk[w.id] = nil
                 if leftOut.contains(pin.bundle), !sankFor.contains(pin.bundle), w.id != scene.focused {
                     sunk[w.id] = pin.bundle
                     sinking[w.id] = now
@@ -1407,7 +1414,7 @@ public final class Anchors {
                     continue
                 }
                 if isCover(pin.bundle) {
-                    let opened = coverSeen.insert(w.id).inserted && front != pin.bundle
+                    let opened = coverSeen.insert(w.id).inserted && lastFront != pin.bundle
                     if opened || lowering.contains(pin.bundle) {
                         sunk[w.id] = pin.bundle
                         sinking[w.id] = now
@@ -1438,6 +1445,10 @@ public final class Anchors {
                 placed[w.id] = nil
                 parts[w.id] = nil
                 released.remove(w.id)
+                if sinking[w.id].map({ now - $0 >= Self.sinkSeconds }) ?? true {
+                    sunk[w.id] = nil
+                    rising[w.id] = nil
+                }
                 cap(w.id, ch)
                 drop(w, dropped: dropped)
                 if w.isFullScreen {
@@ -1470,10 +1481,12 @@ public final class Anchors {
             }
         }
         sankFor = leftOut
-        coverSeen.formIntersection(seen)
         for (id, bundle) in sunk.sorted(by: { $0.key < $1.key })
         where !seen.contains(id) && !leftOut.contains(bundle) && !coverDown.contains(bundle) {
-            sunk[id] = nil
+            if let asked = rising[id], now - asked < Self.sinkSeconds {
+                continue
+            }
+            rising[id] = now
             moves.append(Move(id: id, frame: tileAreas[bundle] ?? ch, restore: true))
         }
         clamped = clamped.filter { seen.contains($0.key) }
