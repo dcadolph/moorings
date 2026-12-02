@@ -10,4 +10,17 @@ public protocol ChoicesStore: AnyObject {
     // changed reports whether the saved choices moved under the store since load or save last read
     // them; a store nothing else writes reports false.
     func changed() -> Bool
+    // loadVisits returns the visits saveVisits kept since the computer last started, nil when it kept
+    // none or the computer restarted since.
+    func loadVisits() -> Visits?
+    // saveVisits keeps visits until the computer restarts.
+    func saveVisits(_ visits: Visits)
+}
+
+extension ChoicesStore {
+    // loadVisits has nothing kept on a store that keeps no visits.
+    public func loadVisits() -> Visits? { nil }
+
+    // saveVisits keeps nothing on a store that keeps no visits.
+    public func saveVisits(_ visits: Visits) {}
 }

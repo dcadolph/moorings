@@ -45,6 +45,9 @@ public protocol WindowStore: AnyObject {
     func isMinimized(_ id: WindowID) -> Bool
     // unminimize shows the minimized window again at frame without focusing it.
     func unminimize(_ id: WindowID, to frame: Frame)
+    // owner returns the bundle of the app that owns the window with id, on screen or not, nil when the
+    // store cannot tell.
+    func owner(_ id: WindowID) -> String?
 }
 
 extension WindowStore {
@@ -60,6 +63,9 @@ extension WindowStore {
 
     // unminimize does nothing on a platform that never minimizes a window for a display that left.
     public func unminimize(_ id: WindowID, to frame: Frame) {}
+
+    // owner cannot tell on a store with no way to ask.
+    public func owner(_ id: WindowID) -> String? { nil }
 
     // position moves the window to x, y at the size it has now, for a store with no cheaper way.
     public func position(_ id: WindowID, x: Double, y: Double) {

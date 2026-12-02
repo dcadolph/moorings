@@ -684,3 +684,17 @@ func passAgain(_ anchors: Anchors, _ world: inout TestWorld) {
     anchors.remoorNow()
     #expect(anchors.choices.spots.isEmpty)
 }
+
+// Swift only: the windows Moorings sank and the visiting apps save and load, and a restarted Moorings
+// that takes them back still brings a sunk app back on Command-Tab.
+@Test func testSlotTilesVisitsRoundTrip() throws {
+    var (anchors, world, ids) = leftOutWorld()
+    let kept = try JSONDecoder().decode(Visits.self, from: JSONEncoder().encode(anchors.visits))
+    #expect(kept == Visits(sunk: [ids["c"]!: "c"], visiting: []))
+    let restarted = Anchors(choices: anchors.choices)
+    restarted.resume(kept)
+    restarted.activatedApp = "c"
+    passAgain(restarted, &world)
+    #expect(world.minimized.isEmpty)
+    #expect(restarted.visiting == ["c"])
+}
