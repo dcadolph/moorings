@@ -585,6 +585,12 @@ public final class Anchors {
     // coverSeen holds the cover windows a pass has seen while they live, so a new one that opens behind
     // is sent down and one back from the Dock is not.
     var coverSeen: Set<WindowID> = []
+    // lastFocused is the window that was focused at the last pass, so only a change of focus ends a
+    // visit.
+    var lastFocused: WindowID?
+    // visitOverlap is how far, in points each way, a visiting window must sit over a tiled window
+    // before focus there sends the visitor back to the Dock.
+    static let visitOverlap = 48.0
     // lastFront is the app that was in front at the last pass that knew one.
     var lastFront: String?
     // activatedApp is the app the platform last said came to the front, read once by the next pass.
@@ -1004,10 +1010,28 @@ public final class Anchors {
     // just came to the front. Only a change of front lowers a cover, so one the owner brings back
     // stays up.
     func coversToLower(_ front: String?, _ pins: [Pin]) -> Set<String> {
-        guard let front, front != lastFront, !isCover(front), let slot = pins.first(where: { $0.bundle == front })?.slot
+        guard let front, front != lastFront, !isCover(front), !leftOut.contains(front), let slot = pins.first(where: { $0.bundle == front })?.slot
         else { return [] }
         let covers = pins.filter { $0.slot == slot && isCover($0.bundle) && !coverDown.contains($0.bundle) }
         return Set(covers.map(\.bundle))
+    }
+
+    // visitsToEnd returns the visiting apps to send back to the Dock because the owner just focused a
+    // tiled window that one of their windows sits over by visitOverlap points each way.
+    func visitsToEnd(_ scene: Scene) -> Set<String> {
+        guard let id = scene.focused, id != lastFocused, let bundle = held[id], !isCover(bundle),
+            !leftOut.contains(bundle), let focused = scene.windows.first(where: { $0.id == id })
+        else { return [] }
+        return visiting.filter { app in
+            scene.windows.contains { $0.bundle == app && Self.overlaps($0.frame, focused.frame, by: Self.visitOverlap) }
+        }
+    }
+
+    // overlaps reports whether a and b share at least by points across and by points down.
+    static func overlaps(_ a: Frame, _ b: Frame, by: Double) -> Bool {
+        let across = min(a.x + a.w, b.x + b.w) - max(a.x, b.x)
+        let down = min(a.y + a.h, b.y + b.h) - max(a.y, b.y)
+        return across >= by && down >= by
     }
 
     // knownSize returns the largest size bundle's held windows were seen to keep, or its saved size
@@ -1385,6 +1409,8 @@ public final class Anchors {
             visiting.insert(app)
         }
         activatedApp = nil
+        visiting.subtract(visitsToEnd(scene))
+        lastFocused = scene.focused
         var landed: Set<String> = []
         let lowering = coversToLower(front, pins)
         if let front, front != lastFront, isCover(front) {
