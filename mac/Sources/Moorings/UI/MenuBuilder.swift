@@ -12,10 +12,16 @@ final class ActionItem: NSMenuItem, NSMenuItemValidation {
     private let run: @MainActor () -> Void
     // allowed is whether the item can be chosen.
     let allowed: Bool
+    // rebuild builds the menu's items afresh, for an item that keeps the menu open.
+    static var rebuild: (@MainActor () -> [NSMenuItem])?
+    // open is the menu a staying item was last clicked in, closed when an action needs a dialog.
+    private static weak var open: NSMenu?
 
-    // init builds an item with a title, a hover hint and an action.
+    // init builds an item with a title, a hover hint and an action. An item that stays keeps the
+    // menu open when clicked and shows the change in place.
     init(
-        _ title: String, tip: String, checked: Bool = false, enabled: Bool = true, run: @escaping @MainActor () -> Void
+        _ title: String, tip: String, checked: Bool = false, enabled: Bool = true, stays: Bool = false,
+        run: @escaping @MainActor () -> Void
     ) {
         self.run = run
         allowed = enabled
@@ -24,6 +30,31 @@ final class ActionItem: NSMenuItem, NSMenuItemValidation {
         toolTip = tip
         state = checked ? .on : .off
         isEnabled = enabled
+        if stays {
+            view = StayView(self)
+        }
+    }
+
+    // stay runs the item and rebuilds the open menu in place once the click is done.
+    func stay() {
+        guard let menu else { return }
+        let top = MenuPatch.root(menu)
+        Self.open = top
+        run()
+        // The menu is only touched on the main thread, where the run loop runs this block.
+        nonisolated(unsafe) let menuTop = top
+        RunLoop.main.perform(inModes: [.common, .eventTracking]) {
+            MainActor.assumeIsolated {
+                guard Self.open === menuTop, let fresh = Self.rebuild?() else { return }
+                MenuPatch.patch(menuTop, fresh)
+            }
+        }
+    }
+
+    // closeOpen closes the menu a staying item was clicked in, so a dialog can show.
+    static func closeOpen() {
+        open?.cancelTracking()
+        open = nil
     }
 
     // init is unused: items are built in code.
@@ -252,8 +283,9 @@ struct MenuBuilder {
     }
 
     // folder returns a submenu entry titled title holding items.
-    private func folder(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
+    private func folder(_ title: String, _ items: [NSMenuItem], id: String? = nil) -> NSMenuItem {
         let entry = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        entry.identifier = NSUserInterfaceItemIdentifier(id ?? String(title.prefix { $0 != ":" }))
         let menu = NSMenu()
         for item in items {
             menu.addItem(item)
@@ -289,7 +321,9 @@ struct MenuBuilder {
         else { return nil }
         let name = front.localizedName ?? bundle
         if anchors.slot(of: bundle) != nil {
-            return ActionItem("Unanchor \(name)", tip: "Free the place \(name) holds. Its window stays where it is.") {
+            return ActionItem(
+                "Unanchor \(name)", tip: "Free the place \(name) holds. Its window stays where it is.", stays: true
+            ) {
                 anchors.unanchor(bundle)
                 app.engine.save()
                 notifyPaused("\(name) is unanchored")
@@ -304,7 +338,7 @@ struct MenuBuilder {
                 : full
                     ? "This slot holds \(SlotKey.capacity) apps. Unanchor one to make room."
                     : "Anchor \(name) here beside \(names(current))."
-            return ActionItem(key.title + (full ? " (full)" : ""), tip: tip, enabled: !full) {
+            return ActionItem(key.title + (full ? " (full)" : ""), tip: tip, enabled: !full, stays: true) {
                 asking(key, bundle) {
                     anchors.add(key, bundle)
                     app.engine.save()
@@ -371,7 +405,8 @@ struct MenuBuilder {
                     ? "Anchor this app to the slot and bring its window there."
                     : "Add this app to the slot beside \(names(current)) and bring its window there."
             for entry in apps where !current.contains(entry.bundle) {
-                choices.append(ActionItem(entry.name, tip: addTip, enabled: !full) { lock(key, entry.bundle) })
+                choices.append(
+                    ActionItem(entry.name, tip: addTip, enabled: !full, stays: true) { lock(key, entry.bundle) })
             }
             choices.append(.separator())
             choices.append(
@@ -389,7 +424,7 @@ struct MenuBuilder {
                 choices.append(
                     ActionItem(
                         "Unanchor all \(current.count) apps",
-                        tip: "Free this slot. The windows of \(names(current)) stay where they are."
+                        tip: "Free this slot. The windows of \(names(current)) stay where they are.", stays: true
                     ) {
                         anchors.assign(key, "")
                         app.engine.save()
@@ -419,12 +454,17 @@ struct MenuBuilder {
         var items: [NSMenuItem] = []
         if count > 1 {
             items.append(
-                ActionItem("Move earlier", tip: "Put \(name) one place nearer the slot's start.", enabled: i > 0) {
+                ActionItem(
+                    "Move earlier", tip: "Put \(name) one place nearer the slot's start.", enabled: i > 0, stays: true
+                ) {
                     anchors.shift(bundle, by: -1)
                     app.engine.save()
                 })
             items.append(
-                ActionItem("Move later", tip: "Put \(name) one place nearer the slot's end.", enabled: i < count - 1) {
+                ActionItem(
+                    "Move later", tip: "Put \(name) one place nearer the slot's end.", enabled: i < count - 1,
+                    stays: true
+                ) {
                     anchors.shift(bundle, by: 1)
                     app.engine.save()
                 })
@@ -435,18 +475,18 @@ struct MenuBuilder {
                 "Cover the slot",
                 tip: "Let \(name) take the whole slot over its other apps. Clicking one of them sends \(name) to "
                     + "the Dock, and switching to \(name) brings it back. Option-click its green button does the same.",
-                checked: anchors.isCover(bundle)
+                checked: anchors.isCover(bundle), stays: true
             ) {
                 anchors.toggleCover(bundle)
                 app.engine.save()
             })
         items.append(
-            ActionItem("Unanchor", tip: "Free the place \(name) holds. Its window stays where it is.") {
+            ActionItem("Unanchor", tip: "Free the place \(name) holds. Its window stays where it is.", stays: true) {
                 anchors.unanchor(bundle)
                 app.engine.save()
                 notifyPaused("\(name) is unanchored")
             })
-        let entry = folder(running ? name : "\(name) (not running)", items)
+        let entry = folder(running ? name : "\(name) (not running)", items, id: bundle)
         entry.state = .on
         entry.toolTip =
             running
@@ -455,13 +495,13 @@ struct MenuBuilder {
         return entry
     }
 
-    // lock adds bundle to the slot key and opens it like a Dock click. While paused it says the app
-    // will not move there until Resume Moorings.
+    // lock adds bundle to the slot key and opens it behind the menu, which stays open for more
+    // changes. While paused it says the app will not move there until Resume Moorings.
     private func lock(_ key: SlotKey, _ bundle: String) {
         asking(key, bundle) {
             guard anchors.lock(key, bundle, now: AppDelegate.now) else { return }
             app.engine.save()
-            app.open(bundle, background: false)
+            app.open(bundle, background: true)
             notifyPaused("\(appName(bundle)) is anchored to the \(key.title.lowercased()) slot")
         }
     }
@@ -473,6 +513,7 @@ struct MenuBuilder {
             anchor()
             return
         }
+        ActionItem.closeOpen()
         DispatchQueue.main.async { [self] in
             FitDialog.ask(offer, name: appName) { choice in
                 guard let choice, anchors.resolve(choice, offer) else { return }
