@@ -378,9 +378,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // zoomDown reports whether a press at p is on a green button moorings handles, and if so runs
     // the lift, fill or re-moor after the event, so the tap never waits on it.
     private func zoomDown(_ p: CGPoint, option: Bool) -> Bool {
-        guard windows.trusted,
-            let action = engine.anchors.zoomClick(Point(x: p.x, y: p.y), option: option, front: Windows.front())
-        else { return false }
+        guard windows.trusted else { return false }
+        let point = Point(x: p.x, y: p.y)
+        let front = Windows.front()
+        guard let action = engine.anchors.zoomClick(point, option: option, front: front) else {
+            if let miss = engine.anchors.zoomMiss(point, option: option, front: front) {
+                logger.debug("green press passed on at \(Int(p.x)),\(Int(p.y)): \(miss, privacy: .public)")
+            }
+            return false
+        }
         DispatchQueue.main.async { [weak self] in self?.zoom(action) }
         return true
     }

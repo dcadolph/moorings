@@ -82,6 +82,9 @@ final class Windows {
     // stalls holds when each process last failed to answer an Accessibility call in time, by system
     // uptime, cleared when a scan reads it again.
     private(set) var stalls: [pid_t: Double] = [:]
+    // misses holds how many scans in a row each process failed to answer, so a hung app is asked less
+    // often the longer it stays hung.
+    private(set) var misses: [pid_t: Int] = [:]
     // lastPlan is which apps the last scan read.
     private(set) var lastPlan: PassPlan = .full
     // focus is the front app and its focused window at the last scan that read the front app, so a
@@ -183,6 +186,20 @@ final class Windows {
                 running[pid]?.hidden = app.isHidden
             }
             guard let cached = running[pid], let bundle = cached.bundle, !cached.hidden else { continue }
+            let carry = { [self] in
+                let carried = WindowInfo.carrying(last[pid] ?? [], frames: frames)
+                for w in carried {
+                    seen[w.id] = elements[w.id]
+                }
+                byPid[pid] = carried
+                found += carried
+            }
+            // An app that failed to answer is not asked again until its stall lapses, so a hung app
+            // costs one timeout per stall instead of one per scan. The front app is always asked.
+            if stalled(pid), pid != front {
+                carry()
+                continue
+            }
             if case let .apps(reads) = plan, !reads.contains(pid), let kept = last[pid],
                 pid != front || focus?.pid == pid
             {
@@ -201,17 +218,14 @@ final class Windows {
             scanned.insert(pid)
             guard let read = Self.appWindows(app) else {
                 slow.insert(pid)
+                misses[pid, default: 0] += 1
                 stall(pid)
-                let carried = WindowInfo.carrying(last[pid] ?? [], frames: frames)
-                for w in carried {
-                    seen[w.id] = elements[w.id]
-                }
-                byPid[pid] = carried
-                found += carried
+                carry()
                 continue
             }
             slow.remove(pid)
             stalls[pid] = nil
+            misses[pid] = nil
             readPids.insert(pid)
             let windowID = { [self] (el: AXUIElement) -> WindowID? in
                 if let known = fresh[el] ?? idOf[el] {
@@ -595,15 +609,22 @@ final class Windows {
         }
     }
 
-    // stallSeconds is how long a process that failed to answer in time is not asked again outside a
-    // scan.
+    // stallSeconds is how long a process that failed to answer in time is not asked again.
     static let stallSeconds = Pace.busySeconds
+    // maxStallSeconds is the longest a hung app goes unasked by the scan.
+    static let maxStallSeconds = 30.0
+
+    // stallLength returns how long a process that failed misses scans in a row goes unasked:
+    // stallSeconds, doubled for each miss after the first, at most maxStallSeconds.
+    static func stallLength(_ misses: Int) -> Double {
+        min(stallSeconds * pow(2, Double(max(misses - 1, 0))), maxStallSeconds)
+    }
 
     // stalled reports whether the process with pid failed to answer an Accessibility call in time
-    // within the last stallSeconds. focused, read, hit and button do not ask it, so a hung app costs
-    // one timeout per pass, the scan's, instead of one per call.
+    // within its stall length. Nothing asks it while stalled, the scan included unless it is the front
+    // app, so a hung app costs one timeout per stall instead of one per call.
     func stalled(_ pid: pid_t) -> Bool {
-        stalls[pid].map { ProcessInfo.processInfo.systemUptime - $0 < Self.stallSeconds } ?? false
+        stalls[pid].map { ProcessInfo.processInfo.systemUptime - $0 < Self.stallLength(misses[pid] ?? 1) } ?? false
     }
 
     // stalledCount is how many processes are stalled now.
@@ -694,6 +715,7 @@ final class Windows {
         listed[pid] = nil
         slow.remove(pid)
         stalls[pid] = nil
+        misses[pid] = nil
     }
 
     // pid returns the process that owns the window with id, nil when the store holds no element for it.
