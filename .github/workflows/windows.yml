@@ -402,7 +402,7 @@ jobs:
           if ((@($slots.Keys) -join ',') -ne ($want -join ',')) { throw "slot titles are $(@($slots.Keys) -join ', ')" }
           foreach ($key in $want) {
             if (-not ($slots[$key] -contains 'notepad.exe')) { throw "no notepad.exe under $key" }
-            if ($slots[$key][0] -ne 'Clear') { throw "$key does not start with Clear" }
+            if ($slots[$key][0] -ne 'Empty (off)') { throw "$key does not start with Empty" }
           }
           Expect $menu '^menu \[ \] Pause$' 'Pause unchecked'
           if (@($menu -match '^menu   \[ \] Left \d+%, right \d+%$').Count -ne 3) { throw "want the three built-in width pairs unchecked" }
@@ -438,9 +438,9 @@ jobs:
           Write-Host "probe menu --no-apps"
           $slots = Slots (Probe @('--probe', 'menu', '--no-apps'))
           foreach ($key in $want) {
-            if (($slots[$key] -join ',') -ne 'Clear') { throw "$key holds $($slots[$key] -join ', ') with no running apps" }
+            if (($slots[$key] -join ',') -ne 'Empty (off)') { throw "$key holds $($slots[$key] -join ', ') with no running apps" }
           }
-          Write-Host "  check: with no running apps each slot holds only Clear"
+          Write-Host "  check: with no running apps each slot holds only Empty"
 
           Write-Host "probe tray"
           $t = Probe @('--probe', 'tray')
