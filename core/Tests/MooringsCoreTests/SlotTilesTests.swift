@@ -149,3 +149,79 @@ func tiled(_ slots: [SlotKey: [String]], widths: Widths = deskWidths) -> (Anchor
         #expect(Anchors.share(test.In, test.Need) == test.WantResult, "test \(i)")
     }
 }
+
+// stubbornPass runs passes in which each app refuses a width under its minimum in minW, as live
+// apps do, and returns how many moves were refused.
+@discardableResult
+func stubbornPass(_ anchors: Anchors, _ world: inout TestWorld, _ minW: [String: Double], passes: Int = 4) -> Int {
+    var refused = 0
+    for _ in 0..<passes {
+        let scene = Scene(
+            screen: world.screen, isUltrawide: true, hostScale: 1, windows: world.windows, focused: nil,
+            mouseHeld: false, now: world.clock)
+        for move in anchors.moor(scene) {
+            var got = move.frame
+            got.w = max(got.w, minW[world.info(move.id).bundle] ?? 0)
+            if got != move.frame {
+                refused += 1
+                _ = anchors.landed(move, got: got)
+            }
+            world.set(move.id, got)
+        }
+        world.clock += 1
+    }
+    return refused
+}
+
+// Swift only: a refused size is saved for the app, so its next window takes a tile it fits on the
+// first pass with no refusal, and the size is marked changed once.
+@Test func testSlotTilesAppSizeOutlivesTheWindow() {
+    let anchors = Anchors(
+        choices: Choices(slots: [.leftTop: ["a", "b"], .leftBottom: ["d"]], widths: deskWidths))
+    var world = TestWorld()
+    let minW = ["b": 600.0]
+    world.add("a", Frame(x: 2000, y: 200, w: 800, h: 600))
+    let b = world.add("b", Frame(x: 2100, y: 200, w: 800, h: 600))
+    world.add("d", Frame(x: 2200, y: 200, w: 800, h: 600))
+    #expect(stubbornPass(anchors, &world, minW) == 0)
+    #expect(anchors.choices.appSizes["b"] == nil)
+    anchors.choices.slots[.leftTop] = ["a", "b", "c"]
+    world.add("c", Frame(x: 2300, y: 200, w: 800, h: 600))
+    #expect(stubbornPass(anchors, &world, minW) == 1)
+    #expect(anchors.choices.appSizes["b"] == Floor(w: 600, h: 0))
+    #expect(anchors.takeSizesChanged())
+    #expect(!anchors.takeSizesChanged())
+    let again = world.add("b", Frame(x: 2400, y: 200, w: 800, h: 600))
+    world.windows.removeAll { $0.id == b }
+    #expect(stubbornPass(anchors, &world, minW) == 0)
+    #expect(world.frame(again).w == 600)
+    #expect(!anchors.takeSizesChanged())
+}
+
+// Swift only: a held window seen smaller than its app's saved size lowers it.
+@Test func testSlotTilesAppSizeLowers() {
+    var choices = Choices(slots: [.leftTop: ["a", "b"], .leftBottom: ["d"]], widths: deskWidths)
+    choices.appSizes = ["b": Floor(w: 900, h: 0)]
+    let anchors = Anchors(choices: choices)
+    var world = TestWorld()
+    world.add("a", Frame(x: 2000, y: 200, w: 800, h: 600))
+    let b = world.add("b", Frame(x: 2100, y: 200, w: 1000, h: 600))
+    world.add("d", Frame(x: 2200, y: 200, w: 800, h: 600))
+    world.pass(anchors)
+    #expect(world.frame(b).w == 900)
+    world.set(b, Frame(x: 482, y: 25, w: 500, h: 707))
+    world.clock += 5
+    world.pass(anchors)
+    #expect(anchors.choices.appSizes["b"] == Floor(w: 500, h: 0))
+    #expect(anchors.takeSizesChanged())
+}
+
+// Swift only: learned app sizes save and load, and an empty set writes no key.
+@Test func testSlotTilesAppSizesRoundTrip() throws {
+    var choices = Choices()
+    let empty = String(decoding: try JSONEncoder().encode(choices), as: UTF8.self)
+    #expect(!empty.contains("appSizes"))
+    choices.appSizes = ["com.example.wide": Floor(w: 788, h: 816)]
+    let back = try JSONDecoder().decode(Choices.self, from: try JSONEncoder().encode(choices))
+    #expect(back.appSizes == choices.appSizes)
+}

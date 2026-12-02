@@ -358,7 +358,7 @@ public final class Engine {
         let changed = host != lastHost
         if changed {
             lastHost = host
-            anchors.remoorNow()
+            anchors.remoorNow(keepAppSizes: true)
         }
         passes.wake()
         return changed
