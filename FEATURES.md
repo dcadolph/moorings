@@ -135,8 +135,18 @@ each part.
   to three apps side by side, with the open middle, the channel, left for everything else.
 - The apps in a slot share it in the order chosen. Swap with, or Move left and right (up and down in
   a stacked slot), change it. An app that will not shrink to its share keeps its size and the others
-  share the rest. A slot too small to give each app 320 points piles its apps, and cycle slot
-  windows walks them.
+  share the rest. Each app's smallest and largest size is learned and kept across relaunches.
+- Anchoring tries the app at its tile size first. On the Mac, an app that does not fit gets a
+  question with its sizes, offering only answers that work: Move to a slot where it fits, Replace an
+  app, or Cover the slot. Cancel anchors nothing. Windows anchors at once for now.
+- Cover the slot, or Option-click on an anchored window's green button: the app takes the whole slot
+  over the others. Clicking one of them sends it to the Dock, and switching to it brings it back.
+- A slot that cannot fit all its apps tiles those that fit and minimizes the rest until there is
+  room, shown as "in the Dock" in the menu. One you bring up, from the Dock, Command-Tab or Show,
+  stays up until you click an anchored app it covers, with a one-time message saying how to bring it
+  back. Drag it and it keeps that spot. Back to its corner forgets the spot. It moves into its tile
+  when room opens, and what is up or down survives a Moorings restart.
+- Unanchor all empties a slot. The menu stays open while you anchor and unanchor.
 - Nothing is anchored until you choose an app, so a first start moves no window. One message
   says how to anchor the first app.
 - With no ultrawide attached, the widest display anchors. One side takes half of it, and both

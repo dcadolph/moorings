@@ -289,7 +289,8 @@ Gap leaves 4 to 16 points around each window an action places, and Settings > La
 up to 100. Settings > Layout > Mouse buttons binds the middle, back, forward and sixth buttons to
 any action. Settings > Layout > Title bar buttons binds a click on the red, yellow or green button,
 plain or with Shift, Option or Command, to any action. A click you leave unbound keeps the
-button's own behavior.
+button's own behavior. Option-click on the green button starts bound to fill-slot, which turns an
+anchored app's cover of its slot on and off.
 
 Settings > Menu builds chains: a named list of actions that runs one step per press on the same
 window, and stops on the last step or loops back to the first. A chain takes its own shortcut,
@@ -468,12 +469,30 @@ panel works everywhere.
 An ultrawide has four slots, a top and bottom on each side. A slot holds up to three apps, side by
 side across the slot in the order Anchored apps lists them, or top to bottom when the slot is taller
 than wide. Swap with another app, or Move left and right (up and down when stacked), to change the
-order. An app that will not shrink to its share keeps its size and the others share the rest. When a
-slot cannot give each app at least 320 points, its apps pile up in the whole slot and cycle slot
-windows brings the next one forward. A slot alone on its side takes the full height. A side with
-nothing anchored gives its width to the channel. Widths and Heights set the strip widths and the
-split between rows, with presets. Anchored apps that are not running open in the background at
-launch.
+order. An app that will not shrink to its share keeps its size and the others share the rest.
+Moorings learns each app's smallest and largest size as it places it and keeps them across
+relaunches. A slot alone on its side takes the full height. A side with nothing anchored gives its
+width to the channel. Widths and Heights set the strip widths and the split between rows, with
+presets. Anchored apps that are not running open in the background at launch. Unanchor all, at the
+bottom of a slot's menu, empties it, and the menu stays open while you anchor and unanchor.
+
+Before anchoring an app on the Mac, Moorings tries it at the size its tile would be. When it will
+not fit, a question says what it needs and what the slot has, such as "Wyze needs 788 x 816. Top
+left has 462 x 705 beside iTerm and Bitwarden.", and offers only the answers that work: Move to a
+slot where it fits, Replace an app whose place would make room, or Cover the slot. Cancel anchors
+nothing. Windows anchors at once for now.
+
+A cover takes the whole slot over the slot's other apps. Clicking one of them sends the cover to
+the Dock, and switching to its app brings it back. Cover the slot in the app's menu, or
+Option-click on its green button, turns it on and off.
+
+When a slot cannot fit all its apps, such as after a display change, Moorings tiles the ones that
+fit, in order, and minimizes the rest until there is room again. Their rows say "in the Dock".
+Bring one up from the Dock, with Command-Tab, or with Show in its menu, and it stays up over the
+slot until you click an anchored app it covers. Then it goes back to the Dock, and the first time
+a message says how to bring it back. Drag it somewhere else and it stays there and comes back to
+that spot next time. Back to its corner forgets the spot. When room opens it moves into its tile
+by itself. Moorings remembers what is up and what is in the Dock across its own restart.
 
 When an anchored app quits, its strip stays empty and the channel keeps its width, so no other
 window moves. A window you drag into the empty strip stays there. When the app opens again it

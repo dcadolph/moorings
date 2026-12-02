@@ -239,6 +239,10 @@ None of the products above hold apps at the edges of an ultrawide with a channel
 | Channel with push back for free windows     | Moorings   | yes      | testPushAndShrink                                                     |
 | A slot holds all of an app's windows        | Moorings   | yes      | testSlotStacksHoldsAll, testLiftSecondWindowFullscreenStacks          |
 | Up to three apps side by side in a slot     | Moorings   | yes      | testSlotTilesThreeAcross, testSlotTilesMakeRoomForAKeptSize           |
+| Tiles what fits, minimizes the rest         | Moorings   | yes      | testSlotTilesLeavesOutWhatDoesNotFit, testSlotTilesRemoveLeavesNoGap  |
+| Asks first when an app will not fit         | Moorings   | yes      | testTryAnchorAsksBeforeMoving, testFitOfferReplace                    |
+| An app covers its slot over the others      | Moorings   | yes      | testSlotTilesCoverRules, testSlotTilesDefaultClick                    |
+| A left-out app brought back stays up        | Moorings   | yes      | testSlotTilesActivationStartsAVisit, testSlotTilesDragSetsTheSpot     |
 | Halves and thirds inside a slot             | Moorings   | yes      | testSlotPartHeld, testSlotPartPruned                                  |
 | Cycle the windows of a slot                 | Moorings   | yes      | testNextSlotWindowWraps                                               |
 | Anchored app's extra windows off the strips | Moorings   | yes      | testAnchoredAppOtherWindows, testPinHoldsMainWindow                   |
