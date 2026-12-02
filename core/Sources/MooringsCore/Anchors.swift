@@ -569,6 +569,11 @@ public final class Anchors {
     // sankFor holds the left-out apps whose windows were already minimized while they stay left out,
     // so a window the owner brings back is not sent down again.
     var sankFor: Set<String> = []
+    // sinking holds, by window, when Moorings last minimized it, so the window shrinking into the
+    // Dock is never read as the owner moving it.
+    var sinking: [WindowID: Double] = [:]
+    // sinkSeconds is how long after Moorings minimizes a window the pass leaves it alone.
+    static let sinkSeconds = 1.5
     // coverDown holds the cover apps whose windows moorings minimized so the slot's tiles show.
     var coverDown: Set<String> = []
     // coverSeen holds the cover windows a pass has seen, so a new one that opens behind is sent down.
@@ -1161,6 +1166,7 @@ public final class Anchors {
         saved = saved.filter { alive.contains($0.key) }
         sunk = sunk.filter { alive.contains($0.key) }
         shortfall = shortfall.filter { alive.contains($0.key) }
+        sinking = sinking.filter { alive.contains($0.key) }
         parts = parts.filter { alive.contains($0.key) }
         savedAt = savedAt.filter { alive.contains($0.key) }
     }
@@ -1365,6 +1371,9 @@ public final class Anchors {
         for w in scene.windows {
             seen.insert(w.id)
             if let pin = pin(w.bundle, in: pins), pinsWindow(pin, w) {
+                if let t = sinking[w.id], now - t < Self.sinkSeconds {
+                    continue
+                }
                 // Only the window the pin held is sent back from native fullscreen. Another window
                 // of the app, such as a video player's fullscreen window, is left alone.
                 if w.isFullScreen {
@@ -1381,6 +1390,7 @@ public final class Anchors {
                 sunk[w.id] = nil
                 if leftOut.contains(pin.bundle), !sankFor.contains(pin.bundle), w.id != scene.focused {
                     sunk[w.id] = pin.bundle
+                    sinking[w.id] = now
                     moves.append(Move(id: w.id, frame: w.frame, minimize: true))
                     continue
                 }
@@ -1388,6 +1398,7 @@ public final class Anchors {
                     let opened = coverSeen.insert(w.id).inserted && front != pin.bundle
                     if opened || lowering.contains(pin.bundle) {
                         sunk[w.id] = pin.bundle
+                        sinking[w.id] = now
                         coverDown.insert(pin.bundle)
                         moves.append(Move(id: w.id, frame: w.frame, minimize: true))
                         continue
