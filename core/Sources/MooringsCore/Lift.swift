@@ -106,7 +106,7 @@ extension Anchors {
 
     // learn raises the saved size of bundle to floor on each axis floor is larger, and marks the
     // sizes changed when it does.
-    func learn(_ bundle: String, _ floor: Floor) {
+    public func learn(_ bundle: String, _ floor: Floor) {
         let known = choices.appSizes[bundle] ?? Floor(w: 0, h: 0)
         let next = Floor(w: max(known.w, floor.w), h: max(known.h, floor.h))
         guard next != known else { return }

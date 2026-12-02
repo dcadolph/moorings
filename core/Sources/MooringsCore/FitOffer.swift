@@ -121,6 +121,23 @@ extension Anchors {
             bundle: bundle, slot: key, need: need, room: room, others: others, choices: list, preferred: preferred)
     }
 
+    // trialFrame returns the frame bundle would get as the last tile of key, an equal share of the
+    // slot along its longer side, or nil when the slot is full.
+    public func trialFrame(_ bundle: String, _ key: SlotKey, screen: Frame, windows: [WindowInfo]) -> Frame? {
+        var slots = assignments()
+        for k in SlotKey.allCases {
+            slots[k] = slots[k]?.filter { $0 != bundle }
+        }
+        let list = (slots[key] ?? []).filter { !isCover($0) }
+        guard list.count < SlotKey.capacity else { return nil }
+        slots[key, default: []].append(bundle)
+        let area = slotArea(key, slots, screen)
+        let n = Double(list.count + 1)
+        return area.w >= area.h
+            ? Frame(x: area.x + area.w - (area.w / n).rounded(), y: area.y, w: (area.w / n).rounded(), h: area.h)
+            : Frame(x: area.x, y: area.y + area.h - (area.h / n).rounded(), w: area.w, h: (area.h / n).rounded())
+    }
+
     // resolve carries out choice for offer and reports whether the choices changed.
     @discardableResult
     public func resolve(_ choice: FitChoice, _ offer: FitOffer) -> Bool {
