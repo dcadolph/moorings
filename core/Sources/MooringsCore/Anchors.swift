@@ -803,10 +803,10 @@ public final class Anchors {
         lifted = []
     }
 
-    // holdsSpace reports whether bundle's pin keeps its strip: its window showed, no pass ran yet,
-    // or moorings opened it moments ago.
+    // holdsSpace reports whether bundle's pin keeps its strip: its window showed, moorings sent it to
+    // the Dock, no pass ran yet, or moorings opened it moments ago.
     func holdsSpace(_ bundle: String) -> Bool {
-        if present?.contains(bundle) ?? true {
+        if present?.contains(bundle) ?? true || sunk.values.contains(bundle) {
             return true
         }
         guard let started = openedAt[bundle] else { return false }

@@ -398,3 +398,23 @@ func stubbornPass(
     #expect(Anchors.orderWords(stacked: true) == ("up", "down"))
     #expect(Anchors.orderWords(stacked: false) == ("left", "right"))
 }
+
+// Swift only: on a normal display an app left out of its slot goes to the Dock once and stays
+// there, rather than coming back each pass because a sunk app shows no window.
+@Test func testSlotTilesLeftOutStaysDownOnANormalDisplay() {
+    var choices = Choices(slots: [.leftTop: ["a", "b", "c"], .leftBottom: ["d"]])
+    choices.appSizes = ["c": Floor(w: 900, h: 0)]
+    let anchors = Anchors(choices: choices)
+    var world = normalWorld(monitor)
+    world.add("a", Frame(x: 2000, y: 200, w: 500, h: 600))
+    world.add("b", Frame(x: 2000, y: 200, w: 500, h: 600))
+    let c = world.add("c", Frame(x: 2000, y: 200, w: 900, h: 600))
+    world.add("d", Frame(x: 2000, y: 200, w: 500, h: 600))
+    for _ in 0..<20 {
+        world.pass(anchors)
+        world.clock += 2
+    }
+    #expect(anchors.leftOut == ["c"])
+    #expect(world.minimized.map(\.id) == [c])
+    #expect(world.moves[c] == 1)
+}
