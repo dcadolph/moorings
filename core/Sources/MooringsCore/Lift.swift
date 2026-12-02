@@ -62,13 +62,22 @@ extension Anchors {
     // releaseGrace is how many seconds after a move a pin may settle on its own before a change is
     // taken as the owner moving it.
     static let releaseGrace = 2.0
+    // capMargin is how many points short of a move a window must land on an axis for the shortfall to
+    // count as the app's largest size, past what a window snapping to its character grid falls short.
+    static let capMargin = 48.0
     // pendingSeconds is how long a window leaving fullscreen waits for its fill.
     static let pendingSeconds = 5.0
 
     // fit grows frame to the smallest size the window with id is known to keep. The edges named in
     // anchor stay put.
     func fit(_ id: WindowID, _ frame: Frame, _ anchor: Edges) -> Frame {
-        guard let fl = floors[id] else { return frame }
+        let f = capped(id, frame, anchor)
+        guard let fl = floors[id] else { return f }
+        return raised(f, fl, anchor)
+    }
+
+    // raised grows frame to the floor fl on each axis it falls short, from the edge anchor holds.
+    func raised(_ frame: Frame, _ fl: Floor, _ anchor: Edges) -> Frame {
         var f = frame
         if fl.w > f.w {
             if anchor.right {
@@ -85,9 +94,66 @@ extension Anchors {
         return f
     }
 
+    // capped shrinks frame to the largest size the app holding id was seen to take, on each axis it
+    // is over, toward the edge anchor holds.
+    func capped(_ id: WindowID, _ frame: Frame, _ anchor: Edges) -> Frame {
+        guard let bundle = held[id], let cap = choices.appMaxes[bundle] else { return frame }
+        var f = frame
+        if cap.w > 0, f.w > cap.w {
+            if anchor.right {
+                f.x += f.w - cap.w
+            }
+            f.w = cap.w
+        }
+        if cap.h > 0, f.h > cap.h {
+            if anchor.bottom {
+                f.y += f.h - cap.h
+            }
+            f.h = cap.h
+        }
+        return f
+    }
+
+    // learnMax learns the largest size of bundle from window id asked for frame that took only got: each
+    // axis it fell short on by more than capMargin, which a window snapping to its character grid
+    // never does, once the same shortfall shows on two moves in a row.
+    func learnMax(_ id: WindowID, _ bundle: String, _ frame: Frame, _ got: Frame) {
+        let short = got.w < frame.w - Self.capMargin || got.h < frame.h - Self.capMargin
+        let prior = shortfall[id]
+        shortfall[id] = short ? (frame, got) : nil
+        guard short, let prior, Actions.near(prior.asked, frame, tolerance: Self.tolerance),
+            Actions.near(prior.got, got, tolerance: Self.tolerance)
+        else { return }
+        let known = choices.appMaxes[bundle] ?? Floor(w: 0, h: 0)
+        var next = known
+        if got.w < frame.w - Self.capMargin {
+            next.w = got.w
+        }
+        if got.h < frame.h - Self.capMargin {
+            next.h = got.h
+        }
+        guard next != known else { return }
+        choices.appMaxes[bundle] = next
+        sizesChanged = true
+    }
+
     // doubt lowers the floor of w on each axis w is seen smaller than it, since w just showed it can
-    // be that small. This undoes a size read while an app was still resizing itself.
+    // be that small. This undoes a size read while an app was still resizing itself. It also drops a
+    // largest size w is seen over, since w just showed it can be that large.
     func doubt(_ w: WindowInfo) {
+        if let bundle = held[w.id], var cap = choices.appMaxes[bundle] {
+            let before = cap
+            if cap.w > 0, w.frame.w > cap.w + Self.tolerance {
+                cap.w = 0
+            }
+            if cap.h > 0, w.frame.h > cap.h + Self.tolerance {
+                cap.h = 0
+            }
+            if cap != before {
+                choices.appMaxes[bundle] = cap.w == 0 && cap.h == 0 ? nil : cap
+                sizesChanged = true
+            }
+        }
         guard var fl = floors[w.id] else { return }
         if w.frame.w < fl.w - Self.tolerance {
             fl.w = w.frame.w
@@ -171,6 +237,9 @@ extension Anchors {
                 p.at = at
                 placed[move.id] = p
             }
+        }
+        if let bundle = held[move.id] {
+            learnMax(move.id, bundle, move.frame, got)
         }
         if got.w <= move.frame.w + Self.tolerance && got.h <= move.frame.h + Self.tolerance {
             return nil

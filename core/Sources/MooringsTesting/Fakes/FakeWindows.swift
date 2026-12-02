@@ -48,6 +48,10 @@ public final class FakeWindows: WindowStore {
         public var refuses: Bool
         // minimized reports whether the window is minimized.
         public var minimized: Bool
+        // maxW is the widest the window lets itself be, 0 for no limit.
+        public var maxW = 0.0
+        // maxH is the tallest the window lets itself be, 0 for no limit.
+        public var maxH = 0.0
         // title is the window's title.
         public var title: String
     }
@@ -91,14 +95,17 @@ public final class FakeWindows: WindowStore {
     @discardableResult
     public func add(
         bundle: String, frame: Frame, isMain: Bool = true, minW: Double = 0, minH: Double = 0,
-        insets: Insets = Insets(), refuses: Bool = false, focus: Bool = false, title: String? = nil
+        insets: Insets = Insets(), refuses: Bool = false, focus: Bool = false, title: String? = nil,
+        maxW: Double = 0, maxH: Double = 0
     ) -> WindowID {
         let id = nextID
         nextID += 1
-        windows.insert(
-            Window(
-                id: id, bundle: bundle, frame: frame, isMain: isMain, minW: minW, minH: minH,
-                insets: insets, refuses: refuses, minimized: false, title: title ?? "\(bundle) \(id)"), at: 0)
+        var w = Window(
+            id: id, bundle: bundle, frame: frame, isMain: isMain, minW: minW, minH: minH,
+            insets: insets, refuses: refuses, minimized: false, title: title ?? "\(bundle) \(id)")
+        w.maxW = maxW
+        w.maxH = maxH
+        windows.insert(w, at: 0)
         if focus {
             focusedID = id
         }
@@ -172,6 +179,12 @@ public final class FakeWindows: WindowStore {
             return
         }
         var f = frame
+        if windows[i].maxW > 0 {
+            f.w = min(f.w, windows[i].maxW)
+        }
+        if windows[i].maxH > 0 {
+            f.h = min(f.h, windows[i].maxH)
+        }
         if !ignoresMinimum {
             f.w = max(f.w, windows[i].minW)
             f.h = max(f.h, windows[i].minH)

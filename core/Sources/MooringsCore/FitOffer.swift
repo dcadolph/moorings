@@ -2,8 +2,9 @@ import Foundation
 
 // FitChoice is one way to place an app that does not fit the slot it was anchored to.
 public enum FitChoice: Equatable, Sendable {
-    // move anchors the app to another slot, where it gets frame.
-    case move(SlotKey, frame: Frame)
+    // move anchors the app to another slot, where it gets frame, and moves the windows of the apps in
+    // pushes, which sit free in a side no app holds yet, out to the channel.
+    case move(SlotKey, frame: Frame, pushes: [String])
     // replace takes out the named app and gives its place to the new one, with the width or height
     // each app of the slot then gets, in tile order.
     case replace(String, sizes: [(bundle: String, size: Double)])
@@ -14,7 +15,7 @@ public enum FitChoice: Equatable, Sendable {
     // == compares two choices by kind and value.
     public static func == (a: FitChoice, b: FitChoice) -> Bool {
         switch (a, b) {
-        case let (.move(k1, f1), .move(k2, f2)): k1 == k2 && f1 == f2
+        case let (.move(k1, f1, p1), .move(k2, f2, p2)): k1 == k2 && f1 == f2 && p1 == p2
         case let (.replace(x1, s1), .replace(x2, s2)):
             x1 == x2 && s1.map(\.bundle) == s2.map(\.bundle) && s1.map(\.size) == s2.map(\.size)
         case let (.cover(o1), .cover(o2)): o1 == o2
@@ -51,8 +52,11 @@ public struct FitOffer: Equatable, Sendable {
     // title says what choice does, with the sizes, naming apps with name.
     public func title(_ choice: FitChoice, _ name: (String) -> String) -> String {
         switch choice {
-        case let .move(key, frame):
-            return "Move to \(key.title.lowercased()), \(Int(frame.w)) x \(Int(frame.h))"
+        case let .move(key, frame, pushes):
+            let push =
+                pushes.isEmpty
+                ? "" : ". \(Self.list(pushes.map(name))) \(pushes.count == 1 ? "moves" : "move") to the middle"
+            return "Move to \(key.title.lowercased()), \(Int(frame.w)) x \(Int(frame.h))\(push)"
         case let .replace(out, sizes):
             return "Replace \(name(out)): " + sizes.map { "\(name($0.bundle)) \(Int($0.size))" }.joined(separator: ", ")
         case let .cover(overhang):
@@ -89,7 +93,7 @@ extension Anchors {
             var moved = slots
             moved[k, default: []].append(bundle)
             if let frame = fits(bundle, k, moved, screen, windows) {
-                list.append(.move(k, frame: frame))
+                list.append(.move(k, frame: largest(bundle, frame), pushes: pushes(k.side, slots, screen, windows)))
             }
         }
         for out in others {
@@ -107,7 +111,9 @@ extension Anchors {
         }
         let area = slotArea(key, with, screen)
         let overhang = max(0, need.h - area.h, need.w - area.w)
-        if (slots[key] ?? []).count < SlotKey.capacity {
+        let most = largest(bundle, area)
+        let covers = most.w >= area.w - Self.tolerance && most.h >= area.h - Self.tolerance
+        if covers, (slots[key] ?? []).count < SlotKey.capacity {
             list.append(.cover(overhang: overhang))
         }
         guard !list.isEmpty else { return nil }
@@ -142,7 +148,7 @@ extension Anchors {
     @discardableResult
     public func resolve(_ choice: FitChoice, _ offer: FitOffer) -> Bool {
         switch choice {
-        case let .move(key, _):
+        case let .move(key, _, _):
             return add(key, offer.bundle)
         case let .replace(out, _):
             guard let i = apps(offer.slot).firstIndex(of: out) else { return false }
@@ -182,6 +188,28 @@ extension Anchors {
         let host = hostWidths()
         let pct = key.side == .left ? (use.left > 0 ? use.left : host.left) : (use.right > 0 ? use.right : host.right)
         return Geometry.slot(screen, key.side, shared ? key.row : nil, pct, topPct: heights[key.side])
+    }
+
+    // largest returns frame shrunk to the largest size bundle was seen to take, from its top-left.
+    func largest(_ bundle: String, _ frame: Frame) -> Frame {
+        guard let cap = choices.appMaxes[bundle] else { return frame }
+        return Frame(
+            x: frame.x, y: frame.y, w: cap.w > 0 ? min(frame.w, cap.w) : frame.w,
+            h: cap.h > 0 ? min(frame.h, cap.h) : frame.h)
+    }
+
+    // pushes returns the apps whose free windows on the host reach into side when no app is anchored
+    // there yet, in window order, since anchoring one claims the side and moves them to the channel.
+    func pushes(_ side: Side, _ slots: [SlotKey: [String]], _ screen: Frame, _ windows: [WindowInfo]) -> [String] {
+        guard !SlotKey.allCases.contains(where: { $0.side == side && !(slots[$0] ?? []).isEmpty }) else { return [] }
+        let key: SlotKey = side == .left ? .leftTop : .rightTop
+        let strip = slotArea(key, [key: ["-"]], screen)
+        var seen: Set<String> = []
+        return windows.filter { w in
+            w.onHost && !w.isFilePanel && slot(of: w.bundle) == nil
+                && min(w.frame.x + w.frame.w, strip.x + strip.w) - max(w.frame.x, strip.x) > Self.tolerance
+                && min(w.frame.y + w.frame.h, strip.y + strip.h) - max(w.frame.y, strip.y) > Self.tolerance
+        }.map(\.bundle).filter { seen.insert($0).inserted }
     }
 
     // pins returns the pins of bundles in key in tile order.

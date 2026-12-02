@@ -136,6 +136,9 @@ public struct Choices: Equatable, Sendable, Codable {
     // appSizes holds the smallest size each anchored app's windows were seen to keep, by bundle, so a
     // relaunched app gets a tile it fits on the first pass. Moorings learns it; the owner never sets it.
     public var appSizes: [String: Floor] = [:]
+    // appMaxes holds the largest size each anchored app's windows were seen to take, by bundle, 0 on
+    // an axis with no known limit, so a window is never asked for more than it takes.
+    public var appMaxes: [String: Floor] = [:]
     // covers lists the anchored apps the owner set to cover their whole slot, over the slot's tiles,
     // until another app of the slot comes to the front.
     public var covers: [String] = []
@@ -159,7 +162,7 @@ public struct Choices: Equatable, Sendable, Codable {
             sizes, gapPx
         case ignores, snap, workspaces, checkUpdates, installUpdates, mouseButtons, behavior, snapping, stacking
         case chains, menu, appRules, buttonClicks, profiles, activeProfile, overlay, tiling, slotStacks
-        case channelCycle, appSizes, covers
+        case channelCycle, appSizes, appMaxes, covers
     }
 
     // init decodes saved choices, skipping unknown slots and keeping what else is readable.
@@ -197,6 +200,7 @@ public struct Choices: Equatable, Sendable, Codable {
         slotStacks = (try? c.decodeIfPresent(Bool.self, forKey: .slotStacks)) ?? true
         channelCycle = (try? c.decodeIfPresent(Bool.self, forKey: .channelCycle)) ?? true
         appSizes = (try? c.decodeIfPresent([String: Floor].self, forKey: .appSizes)) ?? [:]
+        appMaxes = (try? c.decodeIfPresent([String: Floor].self, forKey: .appMaxes)) ?? [:]
         covers = (try? c.decodeIfPresent([String].self, forKey: .covers)) ?? []
     }
 
@@ -235,6 +239,9 @@ public struct Choices: Equatable, Sendable, Codable {
         try c.encode(channelCycle, forKey: .channelCycle)
         if !appSizes.isEmpty {
             try c.encode(appSizes, forKey: .appSizes)
+        }
+        if !appMaxes.isEmpty {
+            try c.encode(appMaxes, forKey: .appMaxes)
         }
         if !covers.isEmpty {
             try c.encode(covers, forKey: .covers)
@@ -551,6 +558,9 @@ public final class Anchors {
     var floors: [WindowID: Floor] = [:]
     // sizesChanged reports whether an app's learned size changed since takeSizesChanged last ran.
     var sizesChanged = false
+    // shortfall keeps, by window, the frame a window was last asked for and what it took when it fell
+    // short, so a largest size is learned only when the same shortfall shows twice.
+    var shortfall: [WindowID: (asked: Frame, got: Frame)] = [:]
     // leftOut holds the anchored apps the last pass found no room for in their slot's tiles.
     public internal(set) var leftOut: Set<String> = []
     // sunk holds the windows moorings minimized because their app was left out, by bundle. They are
@@ -768,8 +778,9 @@ public final class Anchors {
     // next pass places everything again. keepAppSizes keeps what each app was seen to keep, for a
     // display change rather than the owner asking.
     public func remoorNow(keepAppSizes: Bool = false) {
-        if !keepAppSizes && !choices.appSizes.isEmpty {
+        if !keepAppSizes && !(choices.appSizes.isEmpty && choices.appMaxes.isEmpty) {
             choices.appSizes = [:]
+            choices.appMaxes = [:]
             sizesChanged = true
         }
         bursts = [:]
@@ -1149,6 +1160,7 @@ public final class Anchors {
         stashed.formIntersection(alive)
         saved = saved.filter { alive.contains($0.key) }
         sunk = sunk.filter { alive.contains($0.key) }
+        shortfall = shortfall.filter { alive.contains($0.key) }
         parts = parts.filter { alive.contains($0.key) }
         savedAt = savedAt.filter { alive.contains($0.key) }
     }
