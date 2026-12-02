@@ -34,6 +34,8 @@ struct TestWorld {
     var ultrawide = true
     // Scale is how many of the host's frame units make one point.
     var scale = 1.0
+    // Minimized holds the windows a pass sent to the Dock, out of every scene until restored.
+    var minimized: [WindowInfo] = []
 
     // add appends a window and returns its id.
     @discardableResult
@@ -71,8 +73,16 @@ struct TestWorld {
             screen: screen, isUltrawide: ultrawide, hostScale: scale, windows: windows, focused: focused,
             mouseHeld: mouseHeld, now: clock)
         for move in anchors.moor(scene) {
-            set(move.id, move.frame)
             moves[move.id, default: 0] += 1
+            if move.minimize, let i = windows.firstIndex(where: { $0.id == move.id }) {
+                minimized.append(windows.remove(at: i))
+            } else if move.restore, let i = minimized.firstIndex(where: { $0.id == move.id }) {
+                var w = minimized.remove(at: i)
+                w.frame = move.frame
+                windows.append(w)
+            } else {
+                set(move.id, move.frame)
+            }
         }
     }
 }
