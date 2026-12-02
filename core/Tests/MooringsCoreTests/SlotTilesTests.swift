@@ -418,3 +418,55 @@ func stubbornPass(
     #expect(world.minimized.map(\.id) == [c])
     #expect(world.moves[c] == 1)
 }
+
+// Swift only: a restore the platform misses is asked again once sinkSeconds pass, and not before.
+@Test func testSlotTilesMissedRestoreIsAskedAgain() {
+    let anchors = Anchors(
+        choices: Choices(slots: [.leftTop: ["a", "b", "c"], .leftBottom: ["d"]], widths: Widths(left: 10, right: 45)))
+    var world = TestWorld()
+    world.add("a", Frame(x: 2000, y: 200, w: 800, h: 600))
+    world.add("b", Frame(x: 2100, y: 200, w: 800, h: 600))
+    let c = world.add("c", Frame(x: 2200, y: 200, w: 800, h: 600))
+    world.add("d", Frame(x: 2300, y: 200, w: 800, h: 600))
+    world.pass(anchors)
+    #expect(world.minimized.map(\.id) == [c])
+    anchors.choices.slots[.leftTop] = ["a", "c"]
+    world.clock += 2
+    world.pass(anchors)
+    #expect(world.minimized.isEmpty)
+    let missed = world.windows.firstIndex { $0.id == c }!
+    world.minimized.append(world.windows.remove(at: missed))
+    let asked = world.moves[c]
+    world.clock += 0.5
+    world.pass(anchors)
+    #expect(world.moves[c] == asked)
+    world.clock += 1.5
+    world.pass(anchors)
+    #expect(world.minimized.isEmpty)
+    #expect(world.moves[c] == asked.map { $0 + 1 })
+}
+
+// Swift only: a cover the owner brings back from the Dock stays up even when no scanned window is
+// in front, as when the Windows taskbar holds the focus.
+@Test func testSlotTilesCoverBackFromTheDockStaysUp() {
+    var choices = Choices(slots: [.leftTop: ["a", "w"], .leftBottom: ["d"]], widths: deskWidths)
+    choices.covers = ["w"]
+    let anchors = Anchors(choices: choices)
+    var world = TestWorld()
+    let a = world.add("a", Frame(x: 2000, y: 200, w: 800, h: 600))
+    let w = world.add("w", Frame(x: 2200, y: 200, w: 800, h: 600))
+    world.add("d", Frame(x: 2300, y: 200, w: 800, h: 600))
+    world.focused = w
+    world.pass(anchors)
+    world.focused = a
+    world.clock += 1
+    world.pass(anchors)
+    #expect(world.minimized.map(\.id) == [w])
+    world.clock += 2
+    world.pass(anchors)
+    world.windows.append(world.minimized.removeFirst())
+    world.focused = nil
+    world.clock += 2
+    world.pass(anchors)
+    #expect(world.minimized.isEmpty)
+}
