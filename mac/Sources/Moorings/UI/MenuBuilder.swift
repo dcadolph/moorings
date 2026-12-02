@@ -282,35 +282,39 @@ struct MenuBuilder {
     }
 
     // frontItem builds the entry for the frontmost app, or nil when there is none: Unanchor while it
-    // holds a slot, else Anchor with the four slots to pick from.
+    // holds a place in a slot, else Anchor with the four slots to pick from.
     private func frontItem() -> NSMenuItem? {
         guard let front = NSWorkspace.shared.frontmostApplication, let bundle = front.bundleIdentifier,
             bundle != Bundle.main.bundleIdentifier
         else { return nil }
-        let picks = anchors.assignments()
         let name = front.localizedName ?? bundle
-        let held = SlotKey.allCases.filter { picks[$0] == bundle }
-        if !held.isEmpty {
-            return ActionItem("Unanchor \(name)", tip: "Free the slot \(name) holds. Its window stays where it is.") {
-                for key in held {
-                    anchors.assign(key, "")
-                }
+        if anchors.slot(of: bundle) != nil {
+            return ActionItem("Unanchor \(name)", tip: "Free the place \(name) holds. Its window stays where it is.") {
+                anchors.unanchor(bundle)
                 app.engine.save()
                 notifyPaused("\(name) is unanchored")
             }
         }
         let targets = SlotKey.allCases.map { key in
-            let current = picks[key] ?? ""
+            let current = anchors.apps(key)
+            let full = current.count >= SlotKey.capacity
             let tip =
                 current.isEmpty
                 ? "Anchor \(name) to this empty slot."
-                : "Anchor \(name) here in place of \(appName(current))."
-            return ActionItem(key.title, tip: tip) {
-                anchors.assign(key, bundle)
+                : full
+                    ? "This slot holds \(SlotKey.capacity) apps. Unanchor one to make room."
+                    : "Anchor \(name) here beside \(names(current))."
+            return ActionItem(key.title + (full ? " (full)" : ""), tip: tip, enabled: !full) {
+                anchors.add(key, bundle)
                 app.engine.save()
             } as NSMenuItem
         }
         return folder("Anchor \(name)", targets)
+    }
+
+    // names joins the names of bundles for a menu title or hint.
+    private func names(_ bundles: [String]) -> String {
+        bundles.map(appName).joined(separator: ", ")
     }
 
     // castItem builds the Cast off entry for the focused window, checked while it is cast off and
@@ -339,50 +343,55 @@ struct MenuBuilder {
         return out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    // anchoredItems builds the Anchored apps folder: a row per slot that opens Empty, the running
-    // apps and a file browser, then Unanchor all apps. A row names how many windows its slot holds
-    // when it holds more than one. shows holds the apps with a document window.
+    // anchoredItems builds the Anchored apps folder: a row per slot that opens Empty, a folder per
+    // app in the slot to move or unanchor it, the running apps to add and a file browser, then
+    // Unanchor all apps. A slot holds up to SlotKey.capacity apps side by side, in the order listed.
+    // A row names how many windows its slot holds when it holds more than one. shows holds the apps
+    // with a document window.
     private func anchoredItems(shows: Set<String>) -> [NSMenuItem] {
         let picks = anchors.assignments()
         let apps = runningApps(shows: shows)
         let running = Set(apps.map(\.bundle))
         var out: [NSMenuItem] = []
         for key in SlotKey.allCases {
-            let current = picks[key] ?? ""
+            let current = picks[key] ?? []
+            let full = current.count >= SlotKey.capacity
             var choices: [NSMenuItem] = [
                 ActionItem("Empty", tip: "Leave this slot free and open nothing.", checked: current.isEmpty) {
                     anchors.assign(key, "")
                     app.engine.save()
                 }
             ]
-            if !current.isEmpty && !running.contains(current) {
-                choices.append(
-                    ActionItem(
-                        appName(current),
-                        tip: "Anchored here but not running. Its first window "
-                            + "will take the slot.", checked: true, enabled: false
-                    ) {})
+            if !current.isEmpty {
+                choices.append(.separator())
             }
-            for entry in apps {
-                choices.append(
-                    ActionItem(
-                        entry.name, tip: "Anchor this app to the slot and bring its window there.",
-                        checked: entry.bundle == current
-                    ) {
-                        lock(key, entry.bundle)
-                    })
+            for (i, bundle) in current.enumerated() {
+                choices.append(placeItem(bundle, at: i, of: current.count, running: running.contains(bundle)))
+            }
+            choices.append(.separator())
+            let addTip =
+                full
+                ? "This slot holds \(SlotKey.capacity) apps. Unanchor one to make room."
+                : current.isEmpty
+                    ? "Anchor this app to the slot and bring its window there."
+                    : "Add this app to the slot beside \(names(current)) and bring its window there."
+            for entry in apps where !current.contains(entry.bundle) {
+                choices.append(ActionItem(entry.name, tip: addTip, enabled: !full) { lock(key, entry.bundle) })
             }
             choices.append(.separator())
             choices.append(
                 ActionItem(
                     "Choose app…",
-                    tip: "Pick any app in Applications, running or not, and open it "
-                        + "in this slot."
+                    tip: full
+                        ? addTip
+                        : "Pick any app in Applications, running or not, and open it in this slot.",
+                    enabled: !full
                 ) {
                     chooseApp(key)
                 })
             let held = anchors.slotWindows(key).count
-            out.append(folder("\(key.title): \(appName(current))" + (held > 1 ? " (\(held) windows)" : ""), choices))
+            let title = current.isEmpty ? "Empty" : names(current)
+            out.append(folder("\(key.title): \(title)" + (held > 1 ? " (\(held) windows)" : ""), choices))
         }
         out.append(
             ActionItem(
@@ -397,10 +406,43 @@ struct MenuBuilder {
         return out
     }
 
-    // lock puts bundle in the slot key and opens it like a Dock click. While paused it says the app
+    // placeItem builds the folder for bundle, the app at index i of count in its slot: move it
+    // earlier or later in the slot, or unanchor it. running says whether the app is open.
+    private func placeItem(_ bundle: String, at i: Int, of count: Int, running: Bool) -> NSMenuItem {
+        let name = appName(bundle)
+        var items: [NSMenuItem] = []
+        if count > 1 {
+            items.append(
+                ActionItem("Move earlier", tip: "Put \(name) one place nearer the slot's start.", enabled: i > 0) {
+                    anchors.shift(bundle, by: -1)
+                    app.engine.save()
+                })
+            items.append(
+                ActionItem("Move later", tip: "Put \(name) one place nearer the slot's end.", enabled: i < count - 1) {
+                    anchors.shift(bundle, by: 1)
+                    app.engine.save()
+                })
+            items.append(.separator())
+        }
+        items.append(
+            ActionItem("Unanchor", tip: "Free the place \(name) holds. Its window stays where it is.") {
+                anchors.unanchor(bundle)
+                app.engine.save()
+                notifyPaused("\(name) is unanchored")
+            })
+        let entry = folder(running ? name : "\(name) (not running)", items)
+        entry.state = .on
+        entry.toolTip =
+            running
+            ? "\(name) is anchored here."
+            : "\(name) is anchored here but not running. Its first window will take its place."
+        return entry
+    }
+
+    // lock adds bundle to the slot key and opens it like a Dock click. While paused it says the app
     // will not move there until Resume Moorings.
     private func lock(_ key: SlotKey, _ bundle: String) {
-        anchors.lock(key, bundle, now: AppDelegate.now)
+        guard anchors.lock(key, bundle, now: AppDelegate.now) else { return }
         app.engine.save()
         app.open(bundle, background: false)
         notifyPaused("\(appName(bundle)) is anchored to the \(key.title.lowercased()) slot")

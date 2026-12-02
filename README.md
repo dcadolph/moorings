@@ -465,8 +465,13 @@ panel works everywhere.
 
 ### Anchored apps
 
-An ultrawide has four slots, a top and bottom on each side. An app alone on its side takes the
-full height. A side with nothing anchored gives its width to the channel. Widths and Heights set
+An ultrawide has four slots, a top and bottom on each side. A slot holds up to three apps, side
+by side across the slot in the order Anchored apps lists them, or top to bottom when the slot is
+taller than wide. Move earlier and Move later change the order. An app that will not shrink to its
+share keeps its size and the others share the rest. When a slot cannot give each app at least 320
+points, its apps pile up in the whole slot and cycle slot windows brings the next one forward. A
+slot alone on its side takes the full height. A side with nothing anchored gives its width to the
+channel. Widths and Heights set
 the strip widths and the split between rows, with presets. Anchored apps that are not running
 open in the background at launch.
 

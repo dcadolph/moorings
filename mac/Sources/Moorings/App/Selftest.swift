@@ -249,13 +249,13 @@ final class Selftest {
             return "the probe is not installed. Run make probe in mac/ first"
         }
         let picks = anchors.assignments()
-        if picks.values.contains(Self.bundle) {
+        if picks.values.contains(where: { $0.contains(Self.bundle) }) {
             return "the probe is anchored. Take it out of Anchored apps first"
         }
         for wantEmpty in [true, false] {
             for key in SlotKey.allCases {
                 let other = SlotKey.allCases.first { $0.side == key.side && $0 != key }!
-                if picks[key] == "" && (picks[other] == "" || !wantEmpty) {
+                if picks[key, default: []].isEmpty && (picks[other, default: []].isEmpty || !wantEmpty) {
                     slot = key
                     emptySide = wantEmpty
                     return nil

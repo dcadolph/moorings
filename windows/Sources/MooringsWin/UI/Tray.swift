@@ -7,6 +7,7 @@ import MooringsEngine
 // Command is what choosing a tray menu item does.
 enum Command: Equatable {
     case slot(SlotKey, String)
+    case shift(String, Int)
     case widths(Widths)
     case action(String)
     case tidy(Int)
@@ -120,19 +121,32 @@ final class Tray {
     ) -> [MenuItem] {
         let apps = Array(Set(running)).sorted { appName($0).lowercased() < appName($1).lowercased() }
         var slots: [MenuItem] = []
+        let anchored = Anchors(choices: choices)
         for key in SlotKey.allCases {
-            let current = choices.slots[key] ?? ""
+            let current = anchored.apps(key)
+            let full = current.count >= SlotKey.capacity
             var items = [MenuItem(title: "Clear", checked: current.isEmpty, command: .slot(key, ""))]
-            if !current.isEmpty && !apps.contains(current) {
-                items.append(MenuItem(title: appName(current), checked: true, enabled: false))
+            for bundle in current where !apps.contains(bundle) {
+                items.append(MenuItem(title: appName(bundle), checked: true, enabled: false))
             }
             for bundle in apps {
+                let held = current.contains(bundle)
                 items.append(
                     MenuItem(
-                        title: appName(bundle), checked: bundle == current,
+                        title: appName(bundle), checked: held, enabled: held || !full,
                         command: .slot(key, bundle)))
             }
-            let holder = current.isEmpty ? "empty" : appName(current)
+            if current.count > 1 {
+                items.append(.separator)
+                for (i, bundle) in current.enumerated() {
+                    let name = appName(bundle)
+                    items.append(MenuItem(title: "Move \(name) earlier", enabled: i > 0, command: .shift(bundle, -1)))
+                    items.append(
+                        MenuItem(
+                            title: "Move \(name) later", enabled: i < current.count - 1, command: .shift(bundle, 1)))
+                }
+            }
+            let holder = current.isEmpty ? "empty" : current.map(appName).joined(separator: ", ")
             slots.append(MenuItem(title: "\(key.title): \(holder)", submenu: items))
         }
         let w = Layout.widths(saved: choices.widths, config: nil).0
@@ -542,7 +556,15 @@ final class Tray {
         let anchors = app.engine.anchors
         switch command {
         case .slot(let key, let bundle):
-            anchors.lock(key, bundle, now: App.now)
+            if bundle.isEmpty {
+                anchors.assign(key, "")
+            } else if anchors.apps(key).contains(bundle) {
+                anchors.unanchor(bundle)
+            } else {
+                anchors.lock(key, bundle, now: App.now)
+            }
+        case .shift(let bundle, let steps):
+            anchors.shift(bundle, by: steps)
         case .widths(let w):
             anchors.setWidths(w)
         case .action(let name):

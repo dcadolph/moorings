@@ -32,7 +32,8 @@ func probeSoak(_ opts: ProbeOptions) -> Int32 {
     }
     let store = Store(url: file)
     var choices = Choices(
-        slots: [.leftTop: pad.bundle, .rightTop: edge.bundle], widths: Widths(left: 40, right: 30), paused: false)
+        slots: [.leftTop: [pad.bundle], .rightTop: [edge.bundle]], widths: Widths(left: 40, right: 30),
+        paused: false)
     choices.slotStacks = false
     do {
         try store.save(choices)

@@ -775,10 +775,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         logger.notice(
             "status: trusted=\(self.windows.trusted) build=\(build, privacy: .public) host=\(String(describing: screens.hostFrame), privacy: .public) ultrawide=\(screens.isUltrawide) paused=\(self.engine.anchors.choices.paused) tap=\(self.tap.running) slow=\(self.windows.stalledCount) observed=\(self.events.observed) hotkeys=\(self.hotkeys.enabled) trips=\(Windows.roundTrips)"
         )
-        for (key, bundle) in engine.anchors.assignments().sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+        for (key, bundles) in engine.anchors.assignments().sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
             let held = engine.anchors.slotWindows(key).map(String.init).joined(separator: ",")
             logger.notice(
-                "slot \(key.rawValue, privacy: .public): \(bundle, privacy: .public) held=[\(held, privacy: .public)]")
+                "slot \(key.rawValue, privacy: .public): \(bundles.joined(separator: ","), privacy: .public) held=[\(held, privacy: .public)]"
+            )
         }
         for w in windows.scan(screens).windows {
             logger.notice(

@@ -77,7 +77,7 @@ let usableArea = Frame(x: 0, y: 25, w: 3440, h: 1415)
     #expect(!none.picker.show(cols: 4, rows: 2, window: nil))
     #expect(none.logs == ["grid: no free window in front"])
     #expect(none.keys.grabs == 0)
-    let pinned = HoldRig { $0.slots = [.leftTop: "com.example.pad"] }
+    let pinned = HoldRig { $0.slots = [.leftTop: ["com.example.pad"]] }
     pinned.moor()
     #expect(pinned.anchors.pinned(pinned.windows.scan(pinned.screens.current(), full: true).windows[0]))
     #expect(!pinned.picker.show(cols: 4, rows: 2, window: nil))

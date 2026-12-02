@@ -133,7 +133,7 @@ final class DragRig {
     #expect(rig.follower.drop == .park("left-top"))
     #expect(rig.overlay.shown == rig.anchors.slotFrame(rig.screens.screens.usable[0], .leftTop))
     rig.follower.ended(held: .option)
-    #expect(rig.anchors.choices.slots[.leftTop] == "com.example.pad")
+    #expect(rig.anchors.choices.slots[.leftTop] == ["com.example.pad"])
     #expect(rig.notifier.notes.map(\.title) == ["com.example.pad anchored"])
     #expect(rig.changes == 1)
     #expect(rig.applied.isEmpty)

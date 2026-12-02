@@ -62,6 +62,6 @@ func probeDrag(_ opts: ProbeOptions) -> Int32 {
         "hidden \(app.footprint.shown == nil)")
     print("after: \(app.windows.frame(pad.id).map(pixels) ?? "gone")")
     print("channel: \(pixels(app.engine.anchors.channel(wide)))")
-    print("left top: \(app.engine.anchors.choices.slots[.leftTop] ?? "")")
+    print("left top: \(app.engine.anchors.apps(.leftTop).joined(separator: ", "))")
     return 0
 }

@@ -26,12 +26,12 @@ enum Report {
         let screens = Screens.current(minAspect: app.minAspect)
         lines.append(screens.hostLine)
         let open = WinWindows.scan(screens: screens).windows.map(\.bundle)
-        let choices = app.engine.anchors.choices
         lines.append("slots:")
         for key in SlotKey.allCases {
-            guard let bundle = choices.slots[key], !bundle.isEmpty else { continue }
-            let count = open.filter { $0 == bundle }.count
-            lines.append("slot \(key.title): \(Tray.appName(bundle)), \(count) open")
+            for bundle in app.engine.anchors.apps(key) {
+                let count = open.filter { $0 == bundle }.count
+                lines.append("slot \(key.title): \(Tray.appName(bundle)), \(count) open")
+            }
         }
         lines.append("shortcuts given up:")
         let given =

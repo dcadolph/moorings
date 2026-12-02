@@ -187,7 +187,7 @@ final class StashRig {
 // On the ultrawide a side with an anchored app cannot take a stash, so the window parks at the
 // bottom instead.
 @Test @MainActor func testStashSkipsAnchoredSide() {
-    let rig = StashRig(Choices(slots: [.leftTop: "com.example.chat"]))
+    let rig = StashRig(Choices(slots: [.leftTop: ["com.example.chat"]]))
     #expect(rig.stasher.run("stash"))
     #expect(rig.stasher.entries.map(\.s.edge) == [.bottom])
 }
@@ -242,7 +242,7 @@ final class StashRig {
 // A side that waits on a laptop too narrow for both does not block its edge.
 @Test @MainActor func testStashWaitingSideLeavesEdge() {
     let rig = StashRig(
-        Choices(slots: [.leftTop: "com.tinyspeck.slackmacgap", .rightTop: "com.googlecode.iterm2"]),
+        Choices(slots: [.leftTop: ["com.tinyspeck.slackmacgap"], .rightTop: ["com.googlecode.iterm2"]]),
         screens: .laptop())
     rig.windows.add(bundle: "com.tinyspeck.slackmacgap", frame: Frame(x: 0, y: 38, w: 700, h: 900))
     rig.windows.add(bundle: "com.googlecode.iterm2", frame: Frame(x: 800, y: 38, w: 600, h: 900))

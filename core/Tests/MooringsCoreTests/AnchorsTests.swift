@@ -79,7 +79,7 @@ struct TestWorld {
 
 // anchored returns Anchors with Slack alone on the left and iTerm alone on the right.
 func anchored() -> Anchors {
-    Anchors(choices: Choices(slots: [.leftTop: slack, .rightTop: iterm]))
+    Anchors(choices: Choices(slots: [.leftTop: [slack], .rightTop: [iterm]]))
 }
 
 // inChannel reports whether f lies inside the channel of anchors on the test ultrawide.
@@ -152,7 +152,7 @@ func inChannel(_ anchors: Anchors, _ f: Frame) -> Bool {
 // SlotCase is one slot frame expectation on the test ultrawide at the default widths.
 struct SlotCase: Sendable, CustomTestStringConvertible {
     // Slots maps the chosen slots to bundles.
-    let slots: [SlotKey: String]
+    let slots: [SlotKey: [String]]
     // Bundle is the pin whose frame is checked.
     let bundle: String
     // WantFrame is where the pin lands.
@@ -165,18 +165,20 @@ struct SlotCase: Sendable, CustomTestStringConvertible {
 // slotCases mirrors anchors_test.lua tests 33 to 36 and 159 for the four slots.
 let slotCases: [SlotCase] = [
     // Test 0: Lone top fills the side.
-    SlotCase(slots: [.leftTop: "a"], bundle: "a", wantFrame: leftFull),
+    SlotCase(slots: [.leftTop: ["a"]], bundle: "a", wantFrame: leftFull),
     // Test 1: Lone bottom fills the side.
-    SlotCase(slots: [.leftBottom: "a"], bundle: "a", wantFrame: leftFull),
+    SlotCase(slots: [.leftBottom: ["a"]], bundle: "a", wantFrame: leftFull),
     // Test 2: Top half.
-    SlotCase(slots: [.leftTop: "a", .leftBottom: "b"], bundle: "a", wantFrame: Frame(x: 0, y: 25, w: 512, h: 707)),
+    SlotCase(slots: [.leftTop: ["a"], .leftBottom: ["b"]], bundle: "a", wantFrame: Frame(x: 0, y: 25, w: 512, h: 707)),
     // Test 3: Bottom half.
-    SlotCase(slots: [.leftTop: "a", .leftBottom: "b"], bundle: "b", wantFrame: Frame(x: 0, y: 732, w: 512, h: 708)),
+    SlotCase(
+        slots: [.leftTop: ["a"], .leftBottom: ["b"]], bundle: "b", wantFrame: Frame(x: 0, y: 732, w: 512, h: 708)),
     // Test 4: Right bottom.
     SlotCase(
-        slots: [.rightTop: "a", .rightBottom: "b"], bundle: "b", wantFrame: Frame(x: 2816, y: 732, w: 2304, h: 708)),
+        slots: [.rightTop: ["a"], .rightBottom: ["b"]], bundle: "b",
+        wantFrame: Frame(x: 2816, y: 732, w: 2304, h: 708)),
     // Test 5: Lone right bottom.
-    SlotCase(slots: [.rightBottom: "a"], bundle: "a", wantFrame: rightFull),
+    SlotCase(slots: [.rightBottom: ["a"]], bundle: "a", wantFrame: rightFull),
 ]
 
 // testSlotFrames checks where each pin lands, matching the Lua frames for the same widths.
@@ -404,19 +406,19 @@ func testSlotFrames(test: SlotCase) {
 @Test func testAssign() {
     let anchors = anchored()
     anchors.assign(.leftBottom, iterm)
-    #expect(anchors.assignments()[.rightTop] == "")
-    #expect(anchors.assignments()[.leftBottom] == iterm)
+    #expect(anchors.assignments()[.rightTop] == [])
+    #expect(anchors.assignments()[.leftBottom] == [iterm])
     anchors.assign(.leftTop, "")
     #expect(anchors.pins() == [Pin(bundle: iterm, slot: .leftBottom)])
     anchors.clearSlots()
     #expect(anchors.pins().isEmpty)
-    #expect(SlotKey.allCases.allSatisfy { anchors.assignments()[$0] == "" })
+    #expect(SlotKey.allCases.allSatisfy { anchors.assignments()[$0] == [] })
 }
 
 // Test 15: Choices survive an encode and decode, so a quit and reopen restores the layout, and
 // junk or out of range values fall back to the defaults.
 @Test func testChoicesRoundTrip() throws {
-    var c = Choices(slots: [.leftTop: slack, .rightBottom: iterm])
+    var c = Choices(slots: [.leftTop: [slack], .rightBottom: [iterm]])
     c.widths = Widths(left: 8, right: 46)
     c.heights = Heights(left: 33, right: 75)
     c.paused = true
@@ -430,7 +432,8 @@ func testSlotFrames(test: SlotCase) {
     #expect(reopened.pins() == [Pin(bundle: slack, slot: .leftTop), Pin(bundle: iterm, slot: .rightBottom)])
     #expect(Choices.decode(Data("garbage".utf8)).choices == Choices())
     let bad = Data(
-        #"{"slots":{"left-top":"a","middle":"b"},"widths":{"left":60,"right":45},"heights":{"left":5,"right":50}}"#.utf8
+        #"{"slots":{"left-top":["a"],"middle":["b"]},"widths":{"left":60,"right":45},"heights":{"left":5,"right":50}}"#
+            .utf8
     )
     let fixed = Anchors(choices: Choices.decode(bad).choices)
     #expect(fixed.pins() == [Pin(bundle: "a", slot: .leftTop)])
@@ -653,7 +656,7 @@ func testCastReason(test: CastReasonCase) {
 // or not both show, so a row does not jump when its app quits or comes back.
 @Test func testSplitSides() {
     let anchors = Anchors(
-        choices: Choices(slots: [.leftTop: slack, .leftBottom: "com.apple.finder", .rightTop: iterm]))
+        choices: Choices(slots: [.leftTop: [slack], .leftBottom: ["com.apple.finder"], .rightTop: [iterm]]))
     var world = TestWorld()
     world.add(slack, leftFull)
     world.add(iterm, rightFull)
@@ -919,7 +922,7 @@ let finder = "com.apple.finder"
 // pin, and the channel window stays free.
 @Test func testClaimSlotWindow() {
     for slotMain in [false, true] {
-        let anchors = Anchors(choices: Choices(slots: [.leftBottom: finder]))
+        let anchors = Anchors(choices: Choices(slots: [.leftBottom: [finder]]))
         anchors.choices.slotStacks = false
         var world = TestWorld()
         let free = world.add(finder, Frame(x: 1500, y: 200, w: 800, h: 600), main: !slotMain)
@@ -936,7 +939,7 @@ let finder = "com.apple.finder"
 // bottom, Slack closes and the top is set to Empty, and Finder's window takes the whole left side
 // while the Finder window in the channel stays free.
 @Test func testClaimAfterTopEmptied() {
-    let anchors = Anchors(choices: Choices(slots: [.leftTop: slack, .leftBottom: finder]))
+    let anchors = Anchors(choices: Choices(slots: [.leftTop: [slack], .leftBottom: [finder]]))
     anchors.choices.slotStacks = false
     var world = TestWorld()
     let chat = world.add(slack, Frame(x: 1500, y: 200, w: 800, h: 600))
@@ -959,7 +962,7 @@ let finder = "com.apple.finder"
 // testExtraWindowInStripSettles checks that with slotStacks off a second window of a pinned app
 // that opens inside the strip is moved into the channel on the pass that first sees it.
 @Test func testExtraWindowInStripSettles() {
-    let anchors = Anchors(choices: Choices(slots: [.leftBottom: finder]))
+    let anchors = Anchors(choices: Choices(slots: [.leftBottom: [finder]]))
     anchors.choices.slotStacks = false
     var world = TestWorld()
     let holder = world.add(finder, Frame(x: 1500, y: 200, w: 800, h: 600))
@@ -1004,7 +1007,7 @@ func normalWorld(_ screen: Frame) -> TestWorld {
 
 // Test 0: A lone pin on a laptop takes half the display, and a free window takes the other half.
 @Test func testNormalHostOneSide() {
-    let anchors = Anchors(choices: Choices(slots: [.leftTop: slack]))
+    let anchors = Anchors(choices: Choices(slots: [.leftTop: [slack]]))
     var world = normalWorld(macbook)
     let s = world.add(slack, Frame(x: 600, y: 200, w: 500, h: 400))
     let f = world.add("com.apple.Safari", Frame(x: 100, y: 100, w: 1300, h: 700))
@@ -1075,7 +1078,7 @@ func normalWorld(_ screen: Frame) -> TestWorld {
 // width in points at the host's scale: 1280 pixels at 200 percent on a 2880 pixel laptop.
 @Test func testNormalHostChannelFloorInPoints() {
     let laptop = Frame(x: 0, y: 0, w: 2880, h: 1872)
-    let anchors = Anchors(choices: Choices(slots: [.leftTop: slack]))
+    let anchors = Anchors(choices: Choices(slots: [.leftTop: [slack]]))
     var world = normalWorld(laptop)
     world.scale = 2
     world.add(slack, Frame(x: 600, y: 200, w: 500, h: 400))
@@ -1101,7 +1104,7 @@ func normalWorld(_ screen: Frame) -> TestWorld {
 // Test 3: A normal host leaves the saved ultrawide widths untouched and refuses new ones.
 @Test func testNormalHostKeepsSavedWidths() {
     let saved = Widths(left: 15, right: 40)
-    let anchors = Anchors(choices: Choices(slots: [.leftTop: slack], widths: saved))
+    let anchors = Anchors(choices: Choices(slots: [.leftTop: [slack]], widths: saved))
     var world = normalWorld(macbook)
     world.add(slack, Frame(x: 600, y: 200, w: 500, h: 400))
     world.pass(anchors)
@@ -1119,7 +1122,7 @@ func normalWorld(_ screen: Frame) -> TestWorld {
 // Test 4: A pin that will not shrink grows its strip on a normal host only as far as the channel's
 // point floor allows.
 @Test func testNormalHostChannelPointFloor() {
-    let anchors = Anchors(choices: Choices(slots: [.leftTop: slack]))
+    let anchors = Anchors(choices: Choices(slots: [.leftTop: [slack]]))
     var world = normalWorld(macbook)
     world.add(slack, Frame(x: 0, y: 38, w: 1100, h: 944))
     anchors.floors[1] = Floor(w: 1100, h: 0)

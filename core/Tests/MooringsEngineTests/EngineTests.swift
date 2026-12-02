@@ -99,7 +99,7 @@ final class EngineRig {
 // Test 5: One engine runs a pass that pins an anchored app, applies an action to the focused
 // window, and follows a drag to the left half.
 @Test func testEngineRunsPassActionAndDrag() {
-    let rig = EngineRig(features: .all) { $0.slots = [.leftTop: "com.tinyspeck.slackmacgap"] }
+    let rig = EngineRig(features: .all) { $0.slots = [.leftTop: ["com.tinyspeck.slackmacgap"]] }
     let slack = rig.windows.add(bundle: "com.tinyspeck.slackmacgap", frame: Frame(x: 1500, y: 200, w: 800, h: 600))
     rig.windows.focusedID = rig.pad
     var passes = 0
@@ -125,7 +125,7 @@ final class EngineRig {
 
 // Test 6: Negative control: an engine whose store is not ready runs no pass and moves nothing.
 @Test func testEngineNotReadyMovesNothing() {
-    let rig = EngineRig(features: .all) { $0.slots = [.leftTop: "com.tinyspeck.slackmacgap"] }
+    let rig = EngineRig(features: .all) { $0.slots = [.leftTop: ["com.tinyspeck.slackmacgap"]] }
     let slack = rig.windows.add(bundle: "com.tinyspeck.slackmacgap", frame: Frame(x: 1500, y: 200, w: 800, h: 600))
     rig.windows.ready = false
     var passes = 0
@@ -659,7 +659,7 @@ private func fillRig(
 // pinRig builds an EngineRig with Slack anchored left top, runs a pass so it lands on the left strip,
 // and lets the release grace run out. It returns the rig, Slack's window, and the strip.
 private func pinRig() -> (EngineRig, WindowID, Frame) {
-    let rig = EngineRig(features: .all) { $0.slots = [.leftTop: "com.tinyspeck.slackmacgap"] }
+    let rig = EngineRig(features: .all) { $0.slots = [.leftTop: ["com.tinyspeck.slackmacgap"]] }
     let slack = rig.windows.add(bundle: "com.tinyspeck.slackmacgap", frame: Frame(x: 1500, y: 200, w: 800, h: 600))
     rig.engine.moor()
     let u = rig.screens.screens.usable[0]

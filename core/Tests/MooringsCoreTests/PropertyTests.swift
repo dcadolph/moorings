@@ -102,16 +102,18 @@ let relativeNames = [
 }
 
 // Property: over passes on random windows, a held pin stays inside its side's strip, and held windows
-// of different apps never overlap.
+// of different apps never overlap unless a slot too small to tile piles them in one area.
 @Test func testPropertyMoorKeepsPinsInStrips() {
     var g = Gen.seeded()
     let bundles = [slack, iterm, "com.apple.Notes", "com.apple.Safari", "com.google.Chrome"]
     let slots: [SlotKey] = [.leftTop, .leftBottom, .rightTop, .rightBottom]
     for i in 0..<Gen.cases {
-        var map: [SlotKey: String] = [:]
+        var map: [SlotKey: [String]] = [:]
         var free = bundles
-        for slot in slots where g.bool() {
-            map[slot] = free.remove(at: g.int(0...(free.count - 1)))
+        for slot in slots where g.bool() && !free.isEmpty {
+            for _ in 0..<g.int(1...min(SlotKey.capacity, free.count)) {
+                map[slot, default: []].append(free.remove(at: g.int(0...(free.count - 1))))
+            }
         }
         let anchors = Anchors(choices: Choices(slots: map))
         var world = TestWorld()
@@ -125,7 +127,7 @@ let relativeNames = [
         let ch = anchors.channel(wide)
         let held = world.windows.filter { anchors.held[$0.id] != nil }
         for w in held {
-            guard let slot = map.first(where: { $0.value == w.bundle })?.key else { continue }
+            guard let slot = map.first(where: { $0.value.contains(w.bundle) })?.key else { continue }
             let strip =
                 slot.side == .left
                 ? Frame(x: wide.x, y: wide.y, w: ch.x - wide.x, h: wide.h)
@@ -133,7 +135,7 @@ let relativeNames = [
             #expect(within(w.frame, strip), "\(g.label(i)): \(w.bundle) at \(w.frame) outside strip \(strip)")
         }
         for (j, a) in held.enumerated() {
-            for b in held[(j + 1)...] where a.bundle != b.bundle {
+            for b in held[(j + 1)...] where a.bundle != b.bundle && anchors.holdAreas[a.id] != anchors.holdAreas[b.id] {
                 let overlap =
                     min(a.frame.x + a.frame.w, b.frame.x + b.frame.w) - max(a.frame.x, b.frame.x) > 1
                     && min(a.frame.y + a.frame.h, b.frame.y + b.frame.h) - max(a.frame.y, b.frame.y) > 1

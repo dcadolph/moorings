@@ -24,7 +24,7 @@ final class ActionRig {
 
     // init builds the rig with choices changed by edit, then runs one pass so Slack is pinned.
     init(_ edit: (inout Choices) -> Void = { _ in }) {
-        var c = Choices(slots: [.leftTop: "com.tinyspeck.slackmacgap"])
+        var c = Choices(slots: [.leftTop: ["com.tinyspeck.slackmacgap"]])
         edit(&c)
         engine = newTestEngine(newTestPlatform(windows: windows, screens: screens, clock: clock, store: FakeStore(c)))
         anchors = engine.anchors

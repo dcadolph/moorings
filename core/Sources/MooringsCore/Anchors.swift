@@ -6,6 +6,8 @@ public typealias WindowID = UInt64
 
 // SlotKey names one of the four slots, two per strip.
 public enum SlotKey: String, CaseIterable, Codable, Sendable {
+    // capacity is the most apps one slot holds, side by side as tiles.
+    public static let capacity = 3
     case leftTop = "left-top"
     case leftBottom = "left-bottom"
     case rightTop = "right-top"
@@ -53,19 +55,22 @@ public struct Pin: Equatable, Sendable {
     public var bundle: String
     // slot is the slot the app was put in.
     public var slot: SlotKey
+    // tile is the app's place among the slot's apps, counted from zero.
+    public var tile: Int
 
     // init builds a pin.
-    public init(bundle: String, slot: SlotKey) {
+    public init(bundle: String, slot: SlotKey, tile: Int = 0) {
         self.bundle = bundle
         self.slot = slot
+        self.tile = tile
     }
 }
 
 // Choices holds what the owner picked and moorings saves: the slots, the widths, the heights, and
 // whether the anchor is weighed. Cast off is never part of it.
 public struct Choices: Equatable, Sendable, Codable {
-    // slots maps each chosen slot to a bundle ID. A missing slot is empty.
-    public var slots: [SlotKey: String]
+    // slots maps each chosen slot to its apps' bundle IDs in tile order. A missing slot is empty.
+    public var slots: [SlotKey: [String]]
     // widths is the chosen strip widths, nil until one is chosen.
     public var widths: Widths?
     // heights is the chosen top row heights, nil until one is chosen.
@@ -131,7 +136,7 @@ public struct Choices: Equatable, Sendable, Codable {
 
     // init builds a set of choices.
     public init(
-        slots: [SlotKey: String] = [:], widths: Widths? = nil, heights: Heights? = nil, paused: Bool = false,
+        slots: [SlotKey: [String]] = [:], widths: Widths? = nil, heights: Heights? = nil, paused: Bool = false,
         fullscreenFills: Bool = true, pinFullscreenFills: Bool = false
     ) {
         self.slots = slots
@@ -154,7 +159,7 @@ public struct Choices: Equatable, Sendable, Codable {
     // init decodes saved choices, skipping unknown slots and keeping what else is readable.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        let raw = (try? c.decodeIfPresent([String: String].self, forKey: .slots)) ?? [:]
+        let raw = (try? c.decodeIfPresent([String: [String]].self, forKey: .slots)) ?? [:]
         slots = Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in SlotKey(rawValue: k).map { ($0, v) } })
         widths = try? c.decodeIfPresent(Widths.self, forKey: .widths)
         heights = try? c.decodeIfPresent(Heights.self, forKey: .heights)
@@ -454,6 +459,8 @@ public final class Anchors {
     static let titleBand = 40.0
     // openSeconds is how long an anchored app being opened keeps its strip before its window shows.
     static let openSeconds = 30.0
+    // minTile is the fewest points wide, or tall, a tile is made when apps share a slot.
+    static let minTile = 320.0
 
     // Clamp records a window the channel narrowed: its own width and the width it was given.
     struct Clamp {
@@ -588,45 +595,95 @@ public final class Anchors {
         choices.heights = h
     }
 
-    // assignments returns the bundle in each slot, "" for an empty one.
-    public func assignments() -> [SlotKey: String] {
-        Dictionary(uniqueKeysWithValues: SlotKey.allCases.map { ($0, choices.slots[$0] ?? "") })
+    // assignments returns the apps in each slot in tile order, empty for an empty slot.
+    public func assignments() -> [SlotKey: [String]] {
+        Dictionary(uniqueKeysWithValues: SlotKey.allCases.map { ($0, apps($0)) })
     }
 
-    // pins returns the anchored apps in slot order. A bundle in two slots keeps the first.
+    // apps returns the apps in the slot key in tile order, at most SlotKey.capacity, with blanks
+    // and repeats dropped.
+    public func apps(_ key: SlotKey) -> [String] {
+        var seen: Set<String> = []
+        let list = (choices.slots[key] ?? []).filter { !$0.isEmpty && seen.insert($0).inserted }
+        return Array(list.prefix(SlotKey.capacity))
+    }
+
+    // slot returns the slot bundle is anchored in, nil when it is not anchored.
+    public func slot(of bundle: String) -> SlotKey? {
+        pins().first { $0.bundle == bundle }?.slot
+    }
+
+    // pins returns the anchored apps in slot order, then tile order. A bundle in two slots keeps the
+    // first.
     public func pins() -> [Pin] {
         var seen: Set<String> = []
         var out: [Pin] = []
         for key in SlotKey.allCases {
-            let bundle = choices.slots[key] ?? ""
-            if bundle != "" && seen.insert(bundle).inserted {
-                out.append(Pin(bundle: bundle, slot: key))
+            var tile = 0
+            for bundle in apps(key) where seen.insert(bundle).inserted {
+                out.append(Pin(bundle: bundle, slot: key, tile: tile))
+                tile += 1
             }
         }
         return out
     }
 
-    // assign puts bundle in the slot key. An app already in another slot moves, and "" empties the
-    // slot.
+    // assign makes bundle the only app in the slot key, and "" empties the slot. An app already in
+    // another slot moves.
     public func assign(_ key: SlotKey, _ bundle: String) {
-        for (k, v) in choices.slots where v == bundle {
-            choices.slots[k] = ""
+        unanchor(bundle)
+        choices.slots[key] = bundle.isEmpty ? [] : [bundle]
+    }
+
+    // add puts bundle last in the slot key and reports whether it is there. An app already in
+    // another slot moves. A full slot takes nothing.
+    @discardableResult
+    public func add(_ key: SlotKey, _ bundle: String) -> Bool {
+        guard !bundle.isEmpty else { return false }
+        if apps(key).contains(bundle) {
+            return true
         }
-        choices.slots[key] = bundle
+        guard apps(key).count < SlotKey.capacity else { return false }
+        unanchor(bundle)
+        choices.slots[key] = apps(key) + [bundle]
+        return true
+    }
+
+    // unanchor takes bundle out of every slot.
+    public func unanchor(_ bundle: String) {
+        guard !bundle.isEmpty else { return }
+        for key in SlotKey.allCases where choices.slots[key]?.contains(bundle) ?? false {
+            choices.slots[key] = choices.slots[key]?.filter { $0 != bundle }
+        }
+    }
+
+    // shift moves bundle by steps among the apps of its slot, earlier when steps is negative, and
+    // reports whether it moved.
+    @discardableResult
+    public func shift(_ bundle: String, by steps: Int) -> Bool {
+        guard let key = slot(of: bundle) else { return false }
+        var list = apps(key)
+        guard let i = list.firstIndex(of: bundle) else { return false }
+        let j = min(max(i + steps, 0), list.count - 1)
+        guard j != i else { return false }
+        list.remove(at: i)
+        list.insert(bundle, at: j)
+        choices.slots[key] = list
+        return true
     }
 
     // clearSlots empties every slot.
     public func clearSlots() {
-        choices.slots = Dictionary(uniqueKeysWithValues: SlotKey.allCases.map { ($0, "") })
+        choices.slots = Dictionary(uniqueKeysWithValues: SlotKey.allCases.map { ($0, []) })
     }
 
-    // lock puts bundle in the slot key and marks it opening, so it keeps its strip while the app
-    // opens its window.
-    public func lock(_ key: SlotKey, _ bundle: String, now: Double) {
-        if bundle != "" {
-            openedAt[bundle] = now
-        }
-        assign(key, bundle)
+    // lock adds bundle to the slot key and marks it opening, so it keeps its strip while the app
+    // opens its window. It reports whether the slot took the app.
+    @discardableResult
+    public func lock(_ key: SlotKey, _ bundle: String, now: Double) -> Bool {
+        guard add(key, bundle) else { return false }
+        openedAt[bundle] = now
+        return true
     }
 
     // launch marks every anchored app opening, so each keeps its strip through the first pass.
@@ -728,10 +785,11 @@ public final class Anchors {
         return [Side.left, .right].filter { !held.contains($0) }
     }
 
-    // splitSides returns the sides where two anchored apps keep their strip, so each takes a row.
+    // splitSides returns the sides where both slots hold an anchored app keeping its strip, so each
+    // slot takes a row.
     public func splitSides() -> [Side] {
-        let held = activePins().filter { keepsStrip($0.bundle) }.map(\.slot.side)
-        return [Side.left, .right].filter { side in held.filter { $0 == side }.count > 1 }
+        let held = Set(activePins().filter { keepsStrip($0.bundle) }.map(\.slot))
+        return [Side.left, .right].filter { side in held.filter { $0.side == side }.count > 1 }
     }
 
     // inUse returns the strip widths in use: the host's widths, with 0 for an empty side. On screen,
@@ -781,16 +839,69 @@ public final class Anchors {
         return Geometry.slot(screen, side, row, pct, topPct: heights[side])
     }
 
-    // rows returns the row of each held pin, nil when the pin has its side to itself.
+    // rows returns the row of each held pin, nil when its slot has the side to itself.
     func rows(_ held: [Pin]) -> [String: Row?] {
         var out: [String: Row?] = [:]
         for side in [Side.left, .right] {
             let list = held.filter { $0.slot.side == side }
+            let whole = Set(list.map(\.slot)).count == 1
             for pin in list {
-                out[pin.bundle] = list.count == 1 ? nil : pin.slot.row
+                out[pin.bundle] = whole ? nil : pin.slot.row
             }
         }
         return out
+    }
+
+    // tiles returns the frame each of held's apps takes in area, keyed by bundle. The apps share the
+    // area's longer side in tile order, equal but for an app known to keep a larger size, which takes
+    // that size while the others share the rest. When the area cannot give every app minTile points
+    // or its known size, every app takes the whole area, so their windows pile up and take turns.
+    func tiles(_ held: [Pin], _ area: Frame, windows: [WindowInfo]) -> [String: Frame] {
+        let list = held.sorted { $0.tile < $1.tile }.map(\.bundle)
+        guard list.count > 1 else { return Dictionary(uniqueKeysWithValues: list.map { ($0, area) }) }
+        let across = area.w >= area.h
+        let total = across ? area.w : area.h
+        let need = list.map { bundle in
+            let kept = windows.filter { $0.bundle == bundle && self.held[$0.id] == bundle }.compactMap { floors[$0.id] }
+            return max(Self.minTile * hostScale, kept.map { across ? $0.w : $0.h }.max() ?? 0)
+        }
+        guard let sizes = Self.share(total, need) else {
+            return Dictionary(uniqueKeysWithValues: list.map { ($0, area) })
+        }
+        var out: [String: Frame] = [:]
+        var at = 0.0
+        for (i, bundle) in list.enumerated() {
+            let lo = (across ? area.x : area.y) + at.rounded()
+            at += sizes[i]
+            let hi =
+                i == list.count - 1
+                ? (across ? area.x + area.w : area.y + area.h) : (across ? area.x : area.y) + at.rounded()
+            out[bundle] =
+                across
+                ? Frame(x: lo, y: area.y, w: hi - lo, h: area.h) : Frame(x: area.x, y: lo, w: area.w, h: hi - lo)
+        }
+        return out
+    }
+
+    // share splits total into one size per entry of need, equal but never under an entry's need,
+    // the larger needs taken first and the rest shared equally. It is nil when the needs do not fit.
+    static func share(_ total: Double, _ need: [Double]) -> [Double]? {
+        guard !need.isEmpty, need.reduce(0, +) <= total + tolerance else { return nil }
+        var fixed: [Int: Double] = [:]
+        while true {
+            let rest = total - fixed.values.reduce(0, +)
+            let open = need.indices.filter { fixed[$0] == nil }
+            guard !open.isEmpty else { break }
+            let each = rest / Double(open.count)
+            let over = open.filter { need[$0] > each }
+            if over.isEmpty {
+                return need.indices.map { fixed[$0] ?? each }
+            }
+            for i in over {
+                fixed[i] = need[i]
+            }
+        }
+        return need.indices.map { fixed[$0] ?? 0 }
     }
 
     // pinsWindow reports whether pin holds w. The pin's holder is the window it already holds, or
@@ -832,10 +943,10 @@ public final class Anchors {
             && f.x + f.w <= area.x + area.w + tolerance && f.y + f.h <= area.y + area.h + tolerance
     }
 
-    // slotWindows returns the windows the pin in slot key held in the last pass, in id order.
+    // slotWindows returns the windows the pins in slot key held in the last pass, in id order.
     public func slotWindows(_ key: SlotKey) -> [WindowID] {
-        guard let bundle = choices.slots[key] else { return [] }
-        return held.filter { $0.value == bundle }.keys.sorted()
+        let list = Set(apps(key))
+        return held.filter { list.contains($0.value) }.keys.sorted()
     }
 
     // actionArea returns the area a position action on the window with id works in: the frame its
@@ -871,11 +982,12 @@ public final class Anchors {
         parts[id]
     }
 
-    // nextSlotWindow returns the window after id, or before it when backward, among the windows its
-    // slot held in the last pass, wrapping at the ends. It is nil when id is not held or is alone.
+    // nextSlotWindow returns the window after id, or before it when backward, among the windows held
+    // in the same tile as id in the last pass, wrapping at the ends. It is nil when id is not held or
+    // is alone.
     public func nextSlotWindow(after id: WindowID, backward: Bool = false) -> WindowID? {
-        guard let bundle = held[id], let key = pin(bundle)?.slot else { return nil }
-        let list = slotWindows(key)
+        guard held[id] != nil, let area = holdAreas[id] else { return nil }
+        let list = holdAreas.filter { $0.value == area }.keys.sorted()
         guard list.count > 1, let i = list.firstIndex(of: id) else { return nil }
         return list[(i + (backward ? list.count - 1 : 1)) % list.count]
     }
@@ -1098,6 +1210,15 @@ public final class Anchors {
         let use = inUse(screen)
         let h = heights
         let ch = Geometry.regions(screen, use.left, use.right).channel
+        let kept = pins.filter { keepsStrip($0.bundle) }
+        var tileAreas: [String: Frame] = [:]
+        for key in SlotKey.allCases {
+            let inSlot = kept.filter { $0.slot == key }
+            guard let first = inSlot.first else { continue }
+            let pct = key.side == .left ? use.left : use.right
+            let area = Geometry.slot(screen, key.side, rows[first.bundle] ?? nil, pct, topPct: h[key.side])
+            tileAreas.merge(tiles(inSlot, area, windows: scene.windows)) { $1 }
+        }
         let room = Self.room(ch, screen, closed: closedSides(pins))
         let old = lastChannel
         lastChannel = ch
@@ -1122,7 +1243,7 @@ public final class Anchors {
                 let side = pin.slot.side
                 let row = rows[pin.bundle] ?? nil
                 let pct = side == .left ? use.left : use.right
-                let area = Geometry.slot(screen, side, row, pct, topPct: h[side])
+                let area = tileAreas[pin.bundle] ?? Geometry.slot(screen, side, row, pct, topPct: h[side])
                 holdAreas[w.id] = area
                 let target =
                     lifted.contains(w.id)

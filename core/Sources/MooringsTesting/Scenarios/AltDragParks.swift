@@ -11,10 +11,11 @@ extension Scenarios {
         if on != .park(SlotKey.leftTop.rawValue) {
             s.fail("Option held at the drop parks the window in left top", "dropped on \(String(describing: on))")
         }
-        let holder = s.engine.anchors.choices.slots[.leftTop]
-        s.measure("left top holds \(holder ?? "nothing")")
-        if holder != pad.bundle {
-            s.fail("the left top slot holds the parked window's app", "want \(pad.bundle), got \(holder ?? "nothing")")
+        let holders = s.engine.anchors.apps(.leftTop)
+        let named = holders.isEmpty ? "nothing" : holders.joined(separator: ", ")
+        s.measure("left top holds \(named)")
+        if !holders.contains(pad.bundle) {
+            s.fail("the left top slot holds the parked window's app", "want \(pad.bundle), got \(named)")
         }
     }
 }

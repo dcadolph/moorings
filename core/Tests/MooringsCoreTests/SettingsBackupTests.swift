@@ -88,7 +88,7 @@ func testSettingsBackupDecode(test: BackupDecodeCase) {
 // testSettingsBackupRoundTrip checks that choices survive export and import, and that the file
 // names the app and version.
 @Test func testSettingsBackupRoundTrip() throws {
-    let choices = Choices(slots: [.leftTop: "com.apple.Safari", .rightBottom: "com.apple.Notes"], paused: true)
+    let choices = Choices(slots: [.leftTop: ["com.apple.Safari"], .rightBottom: ["com.apple.Notes"]], paused: true)
     let data = try SettingsBackup.encode(choices, exported: Date(timeIntervalSince1970: 1_792_000_000))
     #expect(try SettingsBackup.decode(data) == choices)
     let text = String(decoding: data, as: UTF8.self)

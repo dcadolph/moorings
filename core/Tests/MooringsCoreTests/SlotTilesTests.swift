@@ -1,0 +1,151 @@
+import Foundation
+import Testing
+
+@testable import MooringsCore
+
+// deskWidths is the owner's strip widths on the test ultrawide: a 1382 point left strip and a 1792 point
+// right strip.
+let deskWidths = Widths(left: 27, right: 35)
+
+// tiled returns Anchors at the deskWidths widths with slots, and a world with one main window per app in
+// slots, after one pass.
+func tiled(_ slots: [SlotKey: [String]], widths: Widths = deskWidths) -> (Anchors, TestWorld, [String: WindowID]) {
+    let anchors = Anchors(choices: Choices(slots: slots, widths: widths))
+    var world = TestWorld()
+    var ids: [String: WindowID] = [:]
+    for bundle in slots.values.flatMap({ $0 }) {
+        ids[bundle] = world.add(bundle, Frame(x: 2000, y: 200, w: 800, h: 600))
+    }
+    world.pass(anchors)
+    return (anchors, world, ids)
+}
+
+// Swift only: three apps in the left top slot sit side by side across it in the order chosen, and
+// a lone app below takes the whole bottom row.
+@Test func testSlotTilesThreeAcross() {
+    let (_, world, ids) = tiled([.leftTop: ["a", "b", "c"], .leftBottom: ["d"]])
+    #expect(world.frame(ids["a"]!) == Frame(x: 0, y: 25, w: 461, h: 707))
+    #expect(world.frame(ids["b"]!) == Frame(x: 461, y: 25, w: 460, h: 707))
+    #expect(world.frame(ids["c"]!) == Frame(x: 921, y: 25, w: 461, h: 707))
+    #expect(world.frame(ids["d"]!) == Frame(x: 0, y: 732, w: 1382, h: 708))
+}
+
+// Swift only: two apps in the right top slot split it in half.
+@Test func testSlotTilesTwoAcross() {
+    let (_, world, ids) = tiled([.rightTop: ["a", "b"], .rightBottom: ["c"]])
+    #expect(world.frame(ids["a"]!) == Frame(x: 3328, y: 25, w: 896, h: 707))
+    #expect(world.frame(ids["b"]!) == Frame(x: 4224, y: 25, w: 896, h: 707))
+}
+
+// Swift only: a slot with its side to itself is taller than wide, so its apps stack top to bottom.
+@Test func testSlotTilesFullHeightStacks() {
+    let (_, world, ids) = tiled([.leftTop: ["a", "b", "c"]])
+    #expect(world.frame(ids["a"]!) == Frame(x: 0, y: 25, w: 1382, h: 472))
+    #expect(world.frame(ids["b"]!) == Frame(x: 0, y: 497, w: 1382, h: 471))
+    #expect(world.frame(ids["c"]!) == Frame(x: 0, y: 968, w: 1382, h: 472))
+}
+
+// Swift only: a slot too small to give each app minTile points piles its apps in the whole slot,
+// while two apps that fit still tile.
+@Test func testSlotTilesTooSmallPiles() {
+    let narrow = Widths(left: 10, right: 45)
+    let top = Frame(x: 0, y: 25, w: 512, h: 707)
+    let (_, three, ids3) = tiled([.leftTop: ["a", "b", "c"], .leftBottom: ["d"]], widths: narrow)
+    for bundle in ["a", "b", "c"] {
+        #expect(three.frame(ids3[bundle]!) == top, "\(bundle)")
+    }
+    let (_, two, ids2) = tiled([.leftTop: ["a", "b"], .leftBottom: ["d"]], widths: narrow)
+    #expect(two.frame(ids2["a"]!) == Frame(x: 0, y: 25, w: 512, h: 354))
+    #expect(two.frame(ids2["b"]!) == Frame(x: 0, y: 379, w: 512, h: 353))
+}
+
+// Swift only: an app that keeps a wider size than its tile takes that size on the next pass and the
+// other apps share the rest, and one too wide for the slot to share piles the slot.
+@Test func testSlotTilesMakeRoomForAKeptSize() {
+    let (anchors, first, ids) = tiled([.leftTop: ["a", "b", "c"], .leftBottom: ["d"]])
+    var world = first
+    let b = ids["b"]!
+    let given = world.frame(b)
+    let kept = Frame(x: given.x, y: given.y, w: 600, h: given.h)
+    _ = anchors.landed(Move(id: b, frame: given), got: kept)
+    world.set(b, kept)
+    world.pass(anchors)
+    #expect(world.frame(ids["a"]!) == Frame(x: 0, y: 25, w: 391, h: 707))
+    #expect(world.frame(b) == Frame(x: 391, y: 25, w: 600, h: 707))
+    #expect(world.frame(ids["c"]!) == Frame(x: 991, y: 25, w: 391, h: 707))
+    let huge = Frame(x: 391, y: 25, w: 1000, h: 707)
+    _ = anchors.landed(Move(id: b, frame: world.frame(b)), got: huge)
+    world.set(b, huge)
+    world.pass(anchors)
+    #expect(world.frame(ids["a"]!) == Frame(x: 0, y: 25, w: 1382, h: 707))
+}
+
+// Swift only: cycling walks the windows of one tile, and walks every app of a piled slot.
+@Test func testSlotTilesCycleWithinATile() {
+    let anchors = Anchors(choices: Choices(slots: [.leftTop: ["a", "b"], .leftBottom: ["d"]], widths: deskWidths))
+    var world = TestWorld()
+    let a1 = world.add("a", Frame(x: 2000, y: 200, w: 800, h: 600))
+    let a2 = world.add("a", Frame(x: 2100, y: 200, w: 800, h: 600), main: false)
+    let b1 = world.add("b", Frame(x: 2200, y: 200, w: 800, h: 600))
+    world.add("d", Frame(x: 2300, y: 200, w: 800, h: 600))
+    world.pass(anchors)
+    #expect(world.frame(a2) == world.frame(a1))
+    #expect(anchors.nextSlotWindow(after: a1) == a2)
+    #expect(anchors.nextSlotWindow(after: a2) == a1)
+    #expect(anchors.nextSlotWindow(after: b1) == nil)
+    #expect(Set(anchors.slotWindows(.leftTop)) == [a1, a2, b1])
+    anchors.choices.widths = Widths(left: 10, right: 45)
+    anchors.add(.leftTop, "c")
+    world.add("c", Frame(x: 2400, y: 200, w: 800, h: 600))
+    world.pass(anchors)
+    #expect(anchors.nextSlotWindow(after: a2) == b1)
+}
+
+// Swift only: a slot takes up to SlotKey.capacity apps in the order added, an app added to another
+// slot moves, shift reorders, unanchor removes, and assign leaves one app.
+@Test func testSlotTilesEditing() {
+    let anchors = Anchors()
+    #expect(anchors.add(.leftTop, "a") && anchors.add(.leftTop, "b") && anchors.add(.leftTop, "c"))
+    #expect(!anchors.add(.leftTop, "d"))
+    #expect(anchors.add(.leftTop, "b"))
+    #expect(anchors.apps(.leftTop) == ["a", "b", "c"])
+    #expect(anchors.add(.rightTop, "b"))
+    #expect(anchors.apps(.leftTop) == ["a", "c"] && anchors.apps(.rightTop) == ["b"])
+    #expect(anchors.shift("c", by: -1))
+    #expect(anchors.apps(.leftTop) == ["c", "a"])
+    #expect(!anchors.shift("c", by: -1))
+    #expect(
+        anchors.pins() == [
+            Pin(bundle: "c", slot: .leftTop), Pin(bundle: "a", slot: .leftTop, tile: 1),
+            Pin(bundle: "b", slot: .rightTop),
+        ])
+    anchors.unanchor("c")
+    #expect(anchors.apps(.leftTop) == ["a"])
+    anchors.add(.leftTop, "e")
+    anchors.assign(.leftTop, "f")
+    #expect(anchors.apps(.leftTop) == ["f"])
+    #expect(anchors.slot(of: "a") == nil && anchors.slot(of: "b") == .rightTop)
+    #expect(!anchors.add(.leftTop, ""))
+    anchors.choices.slots[.rightBottom] = ["x", "", "x", "y", "z", "w"]
+    #expect(anchors.apps(.rightBottom) == ["x", "y", "z"])
+}
+
+// Swift only: share splits a length equally, gives a larger need its size first, and is nil when
+// the needs do not fit.
+@Test func testSlotTilesShare() {
+    let tests: [(In: Double, Need: [Double], WantResult: [Double]?)] = [
+        // Test 0: Equal shares.
+        (900, [100, 100, 100], [300, 300, 300]),
+        // Test 1: One larger need.
+        (1382, [320, 600, 320], [391, 600, 391]),
+        // Test 2: Needs that do not fit.
+        (1000, [320, 500, 330], nil),
+        // Test 3: Two larger needs.
+        (1200, [400, 450, 100], [400, 450, 350]),
+        // Test 4: Nothing to share.
+        (100, [], nil),
+    ]
+    for (i, test) in tests.enumerated() {
+        #expect(Anchors.share(test.In, test.Need) == test.WantResult, "test \(i)")
+    }
+}

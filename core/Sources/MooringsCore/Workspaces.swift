@@ -90,8 +90,8 @@ public struct AppRule: Equatable, Sendable, Codable {
 public struct Workspace: Equatable, Sendable, Codable {
     // name is the workspace's name.
     public var name: String
-    // slots maps each chosen slot to a bundle ID.
-    public var slots: [SlotKey: String]
+    // slots maps each chosen slot to its apps in tile order.
+    public var slots: [SlotKey: [String]]
     // widths is the saved strip widths, nil when none were chosen.
     public var widths: Widths?
     // heights is the saved top row heights, nil when none were chosen.
@@ -108,7 +108,7 @@ public struct Workspace: Equatable, Sendable, Codable {
 
     // init builds a workspace.
     public init(
-        name: String, slots: [SlotKey: String] = [:], widths: Widths? = nil, heights: Heights? = nil,
+        name: String, slots: [SlotKey: [String]] = [:], widths: Widths? = nil, heights: Heights? = nil,
         windows: [SavedWindow] = [], setup: String? = nil, displays: [Frame] = [],
         recallOnDisplayChange: Bool = false
     ) {
@@ -131,7 +131,7 @@ public struct Workspace: Equatable, Sendable, Codable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decode(String.self, forKey: .name)
-        let raw = (try? c.decodeIfPresent([String: String].self, forKey: .slots)) ?? [:]
+        let raw = (try? c.decodeIfPresent([String: [String]].self, forKey: .slots)) ?? [:]
         slots = Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in SlotKey(rawValue: k).map { ($0, v) } })
         widths = try? c.decodeIfPresent(Widths.self, forKey: .widths)
         heights = try? c.decodeIfPresent(Heights.self, forKey: .heights)

@@ -5,7 +5,7 @@ import Testing
 
 // testProfileChoices builds choices with switchable and anchor fields set to something.
 private func testProfileChoices(gap: Double = 8) -> Choices {
-    var c = Choices(slots: [.leftTop: "com.a"])
+    var c = Choices(slots: [.leftTop: ["com.a"]])
     c.gapPx = gap
     c.snap = false
     c.ignores = ["com.ignored"]
@@ -28,7 +28,7 @@ private func testProfileChoices(gap: Double = 8) -> Choices {
 // Swift only: applying changes only the listed fields and leaves anchors and user data alone.
 @Test func testProfileApplyTouchesOnlySettings() {
     let base = testProfileChoices(gap: 8)
-    var other = Choices(slots: [.rightTop: "com.b"])
+    var other = Choices(slots: [.rightTop: ["com.b"]])
     other.gapPx = 20
     other.ignores = ["com.other"]
     let p = Profile(name: "Play", settings: other.profileSettings())

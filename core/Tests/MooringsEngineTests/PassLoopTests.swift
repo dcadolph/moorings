@@ -39,14 +39,14 @@ final class PassRig {
     var moves: [(Move, Frame?)] = []
 
     // init builds the rig with Slack anchored in the slot key.
-    init(_ key: SlotKey = .leftTop, screens: FakeScreens = .ultrawide(), slots: [SlotKey: String] = [:]) {
+    init(_ key: SlotKey = .leftTop, screens: FakeScreens = .ultrawide(), slots: [SlotKey: [String]] = [:]) {
         self.key = key
         self.screens = screens
         timers = FakeTimers(clock: clock)
         apps = FakeApps(windows: windows, names: [:])
         let platform = newTestPlatform(
             windows: windows, screens: screens, clock: clock, notifier: notifier,
-            store: FakeStore(Choices(slots: slots.merging([key: PassRig.slackID]) { a, _ in a })), pointer: pointer,
+            store: FakeStore(Choices(slots: slots.merging([key: [PassRig.slackID]]) { a, _ in a })), pointer: pointer,
             keys: keys, apps: apps,
             log: log, timers: timers)
         engine = newTestEngine(platform)
@@ -220,7 +220,7 @@ final class SpellingKeys: Keys {
 @Test func testPassOpensAnchoredApps() {
     let rig = PassRig()
     rig.apps.names = ["com.tinyspeck.slackmacgap": "Slack"]
-    rig.anchors.choices.slots[.rightTop] = "com.example.gone"
+    rig.anchors.choices.slots[.rightTop] = ["com.example.gone"]
     rig.anchors.launch(now: rig.clock.now)
     rig.passes.moor()
     #expect(rig.apps.opened == [PassRig.slackID])
@@ -263,7 +263,7 @@ final class SpellingKeys: Keys {
 // A right side that waits on a laptop gets one banner naming the app, not one each pass.
 @Test func testPassWaitingSideTellsOnce() {
     let iterm = "com.googlecode.iterm2"
-    let rig = PassRig(screens: .laptop(), slots: [.rightTop: iterm])
+    let rig = PassRig(screens: .laptop(), slots: [.rightTop: [iterm]])
     rig.windows.add(bundle: PassRig.slackID, frame: Frame(x: 600, y: 200, w: 500, h: 400), focus: true)
     rig.windows.add(bundle: iterm, frame: Frame(x: 900, y: 200, w: 500, h: 400))
     rig.passes.moor()

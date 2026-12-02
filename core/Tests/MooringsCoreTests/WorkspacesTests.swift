@@ -46,7 +46,7 @@ import Testing
     #expect(Workspaces.fit(F(800, 600, 300, 300), screens) == F(700, 500, 300, 300))
     #expect(Workspaces.fit(F(2000, 0, 100, 100), screens) == nil)
     let ws = Workspace(
-        name: "desk", slots: [.leftTop: "a.b"], widths: Widths(left: 10, right: 45),
+        name: "desk", slots: [.leftTop: ["a.b"]], widths: Widths(left: 10, right: 45),
         heights: Heights(left: 50, right: 40),
         windows: [SavedWindow(bundle: "a.b", title: "T", frame: F(1, 2, 3, 4))], setup: "sig")
     let back = try JSONDecoder().decode(Workspace.self, from: JSONEncoder().encode(ws))

@@ -184,11 +184,18 @@ public final class DragFollower {
         switch drop {
         case let .park(key):
             guard let slot = SlotKey(rawValue: key) else { return }
-            anchors.assign(slot, w.bundle)
+            let name = platform.apps.name(w.bundle)
+            guard anchors.add(slot, w.bundle) else {
+                platform.notifier.notify(
+                    "\(name) not anchored",
+                    "The \(slot.title.lowercased()) slot already holds \(SlotKey.capacity) apps. "
+                        + "Unanchor one from the Moorings menu to make room.")
+                return
+            }
             platform.notifier.notify(
-                "\(platform.apps.name(w.bundle)) anchored",
-                "It holds the \(slot.title.lowercased()) slot now. "
-                    + "Unanchor it from the Moorings menu to free the slot.")
+                "\(name) anchored",
+                "It holds a place in the \(slot.title.lowercased()) slot now. "
+                    + "Unanchor it from the Moorings menu to free its place.")
             engine.save()
         case let .zone(name):
             engine.actions.apply(name, to: w, screens: platform.screens.current(), index: screen)
