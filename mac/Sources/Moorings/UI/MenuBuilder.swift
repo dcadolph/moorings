@@ -395,7 +395,10 @@ struct MenuBuilder {
             var choices: [NSMenuItem] =
                 current.isEmpty ? [ActionItem("Empty", tip: "This slot is free.", checked: true) {}, .separator()] : []
             for (i, bundle) in current.enumerated() {
-                choices.append(placeItem(bundle, at: i, of: current.count, running: running.contains(bundle)))
+                choices.append(
+                    placeItem(
+                        bundle, at: i, of: current, stacked: anchors.stacked.contains(key),
+                        running: running.contains(bundle)))
             }
             choices.append(.separator())
             let addTip =
@@ -447,27 +450,35 @@ struct MenuBuilder {
         return out
     }
 
-    // placeItem builds the folder for bundle, the app at index i of count in its slot: move it
-    // earlier or later in the slot, or unanchor it. running says whether the app is open.
-    private func placeItem(_ bundle: String, at i: Int, of count: Int, running: Bool) -> NSMenuItem {
+    // placeItem builds the folder for bundle, the app at index i of the apps of its slot: swap it
+    // with the other app, or move it a place up, down, left or right as stacked says the slot lays
+    // its apps, or unanchor it. running says whether the app is open.
+    private func placeItem(_ bundle: String, at i: Int, of apps: [String], stacked: Bool, running: Bool) -> NSMenuItem {
         let name = appName(bundle)
+        let count = apps.count
         var items: [NSMenuItem] = []
-        if count > 1 {
+        if count == 2 {
+            let other = appName(apps[1 - i])
             items.append(
                 ActionItem(
-                    "Move earlier", tip: "Put \(name) one place nearer the slot's start.", enabled: i > 0, stays: true
+                    "Swap with \(other)", tip: "Trade places with \(other) in this corner.", stays: true
                 ) {
-                    anchors.shift(bundle, by: -1)
+                    anchors.shift(bundle, by: i == 0 ? 1 : -1)
                     app.engine.save()
                 })
-            items.append(
-                ActionItem(
-                    "Move later", tip: "Put \(name) one place nearer the slot's end.", enabled: i < count - 1,
-                    stays: true
-                ) {
-                    anchors.shift(bundle, by: 1)
-                    app.engine.save()
-                })
+            items.append(.separator())
+        } else if count > 2 {
+            let words = Anchors.orderWords(stacked: stacked)
+            for (word, steps, enabled) in [(words.back, -1, i > 0), (words.ahead, 1, i < count - 1)] {
+                items.append(
+                    ActionItem(
+                        "Move \(word)", tip: "Move \(name) one place \(word) in this corner.", enabled: enabled,
+                        stays: true
+                    ) {
+                        anchors.shift(bundle, by: steps)
+                        app.engine.save()
+                    })
+            }
             items.append(.separator())
         }
         items.append(

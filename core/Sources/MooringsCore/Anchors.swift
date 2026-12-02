@@ -563,6 +563,8 @@ public final class Anchors {
     var shortfall: [WindowID: (asked: Frame, got: Frame)] = [:]
     // leftOut holds the anchored apps the last pass found no room for in their slot's tiles.
     public internal(set) var leftOut: Set<String> = []
+    // stacked holds the slots whose apps the last pass laid top to bottom rather than side by side.
+    public internal(set) var stacked: Set<SlotKey> = []
     // sunk holds the windows moorings minimized because their app was left out, by bundle. They are
     // out of every scene, so only prune by alive forgets them.
     var sunk: [WindowID: String] = [:]
@@ -751,6 +753,12 @@ public final class Anchors {
         list.insert(bundle, at: j)
         choices.slots[key] = list
         return true
+    }
+
+    // orderWords names the two ways an app moves among the apps of a slot that lays them top to
+    // bottom when stacked, or side by side when not: toward the slot's start, then toward its end.
+    public static func orderWords(stacked: Bool) -> (back: String, ahead: String) {
+        stacked ? ("up", "down") : ("left", "right")
     }
 
     // clearSlots empties every slot.
@@ -1341,11 +1349,15 @@ public final class Anchors {
         let kept = pins.filter { keepsStrip($0.bundle) }
         var tileAreas: [String: Frame] = [:]
         leftOut = []
+        stacked = []
         for key in SlotKey.allCases {
             let inSlot = kept.filter { $0.slot == key }
             guard let first = inSlot.first else { continue }
             let pct = key.side == .left ? use.left : use.right
             let area = Geometry.slot(screen, key.side, rows[first.bundle] ?? nil, pct, topPct: h[key.side])
+            if area.w < area.h {
+                stacked.insert(key)
+            }
             let laid = tiles(inSlot.filter { !isCover($0.bundle) }, area, windows: scene.windows)
             tileAreas.merge(laid.frames) { $1 }
             for pin in inSlot where isCover(pin.bundle) {

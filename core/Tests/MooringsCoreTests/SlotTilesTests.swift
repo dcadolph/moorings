@@ -387,3 +387,14 @@ func stubbornPass(
     let back = try JSONDecoder().decode(Choices.self, from: try JSONEncoder().encode(choices))
     #expect(back.covers == ["com.example.cam"])
 }
+
+// Swift only: a slot with its side to itself lays its apps top to bottom and is stacked, one that
+// shares its side lays them side by side and is not, and orderWords names the moves to match.
+@Test func testSlotTilesStackedNamesTheMoves() {
+    let (alone, _, _) = tiled([.leftTop: ["a", "b", "c"]])
+    #expect(alone.stacked == [.leftTop])
+    let (shared, _, _) = tiled([.rightTop: ["a", "b"], .rightBottom: ["c"]])
+    #expect(shared.stacked.isEmpty)
+    #expect(Anchors.orderWords(stacked: true) == ("up", "down"))
+    #expect(Anchors.orderWords(stacked: false) == ("left", "right"))
+}

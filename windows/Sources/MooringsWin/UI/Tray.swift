@@ -114,11 +114,11 @@ final class Tray {
     // menu builds the tray menu from the choices, the bundles of the running apps, whether Moorings
     // starts at login, whether the host is an ultrawide, the only display with Widths to pick, the
     // newer release a check found, which comes first, whether a window is stashed, whether a tidy can
-    // be undone, and the key of the displays attached now. It is pure so the menu and update probes
-    // can print it.
+    // be undone, the key of the displays attached now, and the slots whose apps are laid top to
+    // bottom. It is pure so the menu and update probes can print it.
     static func menu(
         choices: Choices, running: [String], atLogin: Bool, isUltrawide: Bool, update: ReleaseInfo? = nil,
-        stashed: Bool = false, canUndo: Bool = false, displays: String = ""
+        stashed: Bool = false, canUndo: Bool = false, displays: String = "", stacked: Set<SlotKey> = []
     ) -> [MenuItem] {
         let apps = Array(Set(running)).sorted { appName($0).lowercased() < appName($1).lowercased() }
         var slots: [MenuItem] = []
@@ -145,12 +145,22 @@ final class Tray {
                             title: "\(appName(bundle)) covers the slot", checked: anchored.isCover(bundle),
                             command: .cover(bundle)))
                 }
-                for (i, bundle) in current.enumerated() {
-                    let name = appName(bundle)
-                    items.append(MenuItem(title: "Move \(name) earlier", enabled: i > 0, command: .shift(bundle, -1)))
+                if current.count == 2 {
                     items.append(
                         MenuItem(
-                            title: "Move \(name) later", enabled: i < current.count - 1, command: .shift(bundle, 1)))
+                            title: "Swap \(appName(current[0])) and \(appName(current[1]))",
+                            command: .shift(current[0], 1)))
+                } else {
+                    let words = Anchors.orderWords(stacked: stacked.contains(key))
+                    for (i, bundle) in current.enumerated() {
+                        let name = appName(bundle)
+                        items.append(
+                            MenuItem(title: "Move \(name) \(words.back)", enabled: i > 0, command: .shift(bundle, -1)))
+                        items.append(
+                            MenuItem(
+                                title: "Move \(name) \(words.ahead)", enabled: i < current.count - 1,
+                                command: .shift(bundle, 1)))
+                    }
                 }
                 items.append(.separator)
                 items.append(MenuItem(title: "Unanchor all \(current.count) apps", command: .slot(key, "")))
@@ -509,7 +519,8 @@ final class Tray {
         let items = Tray.menu(
             choices: app.engine.anchors.choices, running: running, atLogin: LoginItem.enabled,
             isUltrawide: screens.isUltrawide, update: update?.found, stashed: !app.engine.stasher.entries.isEmpty,
-            canUndo: app.engine.anchors.canUndo, displays: app.screens.displaySetKey(screens))
+            canUndo: app.engine.anchors.canUndo, displays: app.screens.displaySetKey(screens),
+            stacked: app.engine.anchors.stacked)
         commands = []
         guard let menu = build(items) else { return }
         defer { _ = DestroyMenu(menu) }
