@@ -21,7 +21,7 @@ extension Scenarios {
         }
         s.note("start", w.frame)
         let t0 = s.host.now
-        s.choose { $0.slots = [.leftTop: w.bundle] }
+        s.choose { $0.slots = [.leftTop: [w.bundle]] }
         s.hold(5)
         let tries = s.moves.filter { $0.id == id && $0.t >= t0 }
         s.measure("\(tries.count) tries in 5 s")

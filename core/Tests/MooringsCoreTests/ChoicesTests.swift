@@ -6,9 +6,9 @@ import Testing
 // Swift only: a choices file saved before the window actions loads with every new field at its
 // default.
 @Test func testChoicesOldFileDefaults() {
-    let old = Data(#"{"slots":{"left-top":"com.tinyspeck.slackmacgap"},"paused":false}"#.utf8)
+    let old = Data(#"{"slots":{"left-top":["com.tinyspeck.slackmacgap"]},"paused":false}"#.utf8)
     let c = Choices.decode(old).choices
-    #expect(c.slots[.leftTop] == "com.tinyspeck.slackmacgap")
+    #expect(c.slots[.leftTop] == ["com.tinyspeck.slackmacgap"])
     #expect(c.keymap == "rectangle" && c.shortcuts.isEmpty && c.sizes.isEmpty)
     #expect(c.gapPx == 0 && c.ignores.isEmpty && c.snap && c.fullscreenFills && !c.pinFullscreenFills)
 }
@@ -65,7 +65,7 @@ import Testing
 @Test func testChoicesWorkspaceRoundTrip() throws {
     var c = Choices()
     c.workspaces["Desk"] = Workspace(
-        name: "Desk", slots: [.leftTop: "com.tinyspeck.slackmacgap"],
+        name: "Desk", slots: [.leftTop: ["com.tinyspeck.slackmacgap"]],
         widths: Widths(left: 15, right: 40), heights: nil,
         windows: [
             SavedWindow(
@@ -98,14 +98,14 @@ import Testing
 @Test func testChoicesDecodeWithoutBehavior() {
     let json = Data(
         #"""
-        {"slots":{"left-top":"com.tinyspeck.slackmacgap","right-top":"com.googlecode.iterm2"},
+        {"slots":{"left-top":["com.tinyspeck.slackmacgap"],"right-top":["com.googlecode.iterm2"]},
          "widths":{"left":0.2,"right":0.2},"heights":{"left":0.5,"right":0.5},"paused":false,
          "fullscreenFills":true,"pinFullscreenFills":true,"keymap":"rectangle","shortcuts":{},"sizes":[],
          "gapPx":4,"ignores":["com.apple.Terminal"],"snap":true,"theme":"harbor","workspaces":{},
          "checkUpdates":true,"mouseButtons":{"3":"maximize"}}
         """#.utf8)
     let c = Choices.decode(json).choices
-    #expect(c.slots[.leftTop] == "com.tinyspeck.slackmacgap")
+    #expect(c.slots[.leftTop] == ["com.tinyspeck.slackmacgap"])
     #expect(c.gapPx == 4 && c.ignores == ["com.apple.Terminal"] && c.mouseButtons == ["3": "maximize"])
     #expect(c.behavior == Behaviors())
     #expect(c.buttonClicks.isEmpty)
@@ -183,7 +183,7 @@ import Testing
 // Swift only: restoring defaults resets every preference and keeps the owner's own data.
 @Test func testChoicesRestoringDefaults() {
     var c = Choices(
-        slots: [.leftTop: "com.apple.Notes"], widths: Widths(left: 20, right: 30), paused: true,
+        slots: [.leftTop: ["com.apple.Notes"]], widths: Widths(left: 20, right: 30), paused: true,
         fullscreenFills: false, pinFullscreenFills: false)
     c.keymap = "spectacle"
     c.shortcuts = ["maximize": StoredShortcut(mods: ["ctrl", "alt"], key: "k")]
@@ -287,7 +287,7 @@ private func choicesFixture() throws -> Data {
 }
 
 // Swift only: the choices v1.13.0 saved decode with no fallback and save back unchanged, with only the
-// keys added since then on their defaults.
+// keys added since then on their defaults and its one-app slots, a shape no longer read, empty.
 @Test func testChoicesDecodeV1_13_0() throws {
     let data = try choicesFixture()
     let got = Choices.decode(data)
@@ -308,7 +308,15 @@ private func choicesFixture() throws -> Data {
         #expect(saved.components(separatedBy: added).count - 1 == behaviors, "\(saved)")
         saved = saved.replacingOccurrences(of: added, with: "")
     }
-    #expect(saved == String(decoding: data, as: UTF8.self))
+    var want = String(decoding: data, as: UTF8.self)
+    for old in [
+        #""slots":{"left-top":"com.example.chat","right-bottom":"com.example.mail"}"#,
+        #""slots":{"left-bottom":"com.example.notes"}"#,
+    ] {
+        #expect(want.components(separatedBy: old).count == 2, "\(want)")
+        want = want.replacingOccurrences(of: old, with: #""slots":{}"#)
+    }
+    #expect(saved == want)
 }
 
 // Swift only: choices saved without channelCycle load with it on, and it round trips.

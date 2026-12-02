@@ -262,31 +262,31 @@ final class SplitRig {
     // on the whole panel, the windows as they rest on the share, and the laptop's own anchor.
     func setUp() {
         rig.anchors.choices.widths = Widths(left: 30, right: 25)
-        rig.anchors.choices.slots[.leftTop] = "com.example.pad"
+        rig.anchors.choices.slots[.leftTop] = ["com.example.pad"]
         rig.keeper.saveWorkspace("full")
         rig.keeper.tie("full")
         show(share)
         rig.keeper.saveWorkspace("share")
         rig.keeper.tie("share")
         show(laptop)
-        rig.anchors.choices.slots = [.rightTop: "com.example.pad"]
+        rig.anchors.choices.slots = [.rightTop: ["com.example.pad"]]
         rig.keeper.saveWorkspace("laptop")
         rig.keeper.tie("laptop")
-        rig.anchors.choices.slots = [.leftTop: "com.example.pad"]
+        rig.anchors.choices.slots = [.leftTop: ["com.example.pad"]]
         show(full)
     }
 
     // edit changes the widths and adds an anchor the way the owner would in full mode.
     func edit() {
         rig.anchors.choices.widths = Widths(left: 35, right: 30)
-        rig.anchors.choices.slots[.rightTop] = "com.example.mail"
+        rig.anchors.choices.slots[.rightTop] = ["com.example.mail"]
     }
 
     // expectEdits checks the full mode edit and its new anchor are still the choices.
     func expectEdits(_ comment: Comment) {
         #expect(rig.anchors.choices.widths == Widths(left: 35, right: 30), comment)
-        #expect(rig.anchors.choices.slots[.rightTop] == "com.example.mail", comment)
-        #expect(rig.anchors.choices.slots[.leftTop] == "com.example.pad", comment)
+        #expect(rig.anchors.choices.slots[.rightTop] == ["com.example.mail"], comment)
+        #expect(rig.anchors.choices.slots[.leftTop] == ["com.example.pad"], comment)
     }
 }
 
@@ -329,7 +329,7 @@ final class SplitRig {
     s.edit()
     #expect(s.rig.keeper.recall("full"))
     #expect(s.rig.anchors.choices.widths == Widths(left: 30, right: 25))
-    #expect(s.rig.anchors.choices.slots == [.leftTop: "com.example.pad"])
+    #expect(s.rig.anchors.choices.slots == [.leftTop: ["com.example.pad"]])
 }
 
 // Test 12: The 21:9 share of a 5120 panel is an ultrawide of its own: after a switch to it the

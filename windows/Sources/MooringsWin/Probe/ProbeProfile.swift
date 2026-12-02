@@ -57,8 +57,8 @@ func probeImport(_ opts: ProbeOptions) -> Int32 {
     }
     let export = """
         {"app": "moorings", "version": 1, "exported": "2026-11-01T12:00:00Z", "settings": {
-          "slots": {"left-top": "\(pad.bundle.replacingOccurrences(of: "\\", with: "\\\\"))",
-            "right-top": "com.apple.TextEdit"},
+          "slots": {"left-top": ["\(pad.bundle.replacingOccurrences(of: "\\", with: "\\\\"))"],
+            "right-top": ["com.apple.TextEdit"]},
           "widths": {"left": 30, "right": 25}, "slotStacks": false, "keymap": "rectangle",
           "menuBarIcon": "anchor", "dockIcon": false, "launchAtLogin": true}}
         """

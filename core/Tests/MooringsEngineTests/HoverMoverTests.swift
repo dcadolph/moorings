@@ -76,7 +76,7 @@ import Testing
 @Test func testHoverLeftAlone() {
     let stashed = HoldRig()
     stashed.anchors.stashed.insert(stashed.pad)
-    let pinned = HoldRig { $0.slots = [.leftTop: "com.example.pad"] }
+    let pinned = HoldRig { $0.slots = [.leftTop: ["com.example.pad"]] }
     pinned.moor()
     #expect(pinned.anchors.pinned(pinned.windows.scan(pinned.screens.current(), full: true).windows[0]))
     let empty = HoldRig()

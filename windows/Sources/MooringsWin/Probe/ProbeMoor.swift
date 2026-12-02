@@ -22,7 +22,7 @@ func probeMoor(_ opts: ProbeOptions) -> Int32 {
     }
     let store = Store()
     var choices = Choices(
-        slots: [.leftTop: pad.bundle], widths: Widths(left: 40, right: 30),
+        slots: [.leftTop: [pad.bundle]], widths: Widths(left: 40, right: 30),
         paused: opts.paused)
     choices.slotStacks = false
     if !opts.right.isEmpty {
@@ -30,7 +30,7 @@ func probeMoor(_ opts: ProbeOptions) -> Int32 {
             print("moor: no window of \(opts.right)")
             return 1
         }
-        choices.slots[.rightTop] = right.bundle
+        choices.slots[.rightTop] = [right.bundle]
     }
     do {
         try store.save(choices)

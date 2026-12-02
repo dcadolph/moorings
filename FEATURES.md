@@ -131,8 +131,11 @@ each part.
 
 ## Anchored apps
 
-- Up to four apps held at the screen edges, a top and bottom slot on each side, with the open
-  middle, the channel, left for everything else.
+- Up to twelve apps held at the screen edges: a top and bottom slot on each side, each holding up
+  to three apps side by side, with the open middle, the channel, left for everything else.
+- The apps in a slot share it in the order chosen, which Move earlier and Move later change. An
+  app that will not shrink to its share keeps its size and the others share the rest. A slot too
+  small to give each app 320 points piles its apps, and cycle slot windows walks them.
 - Nothing is anchored until you choose an app, so a first start moves no window. One message
   says how to anchor the first app.
 - With no ultrawide attached, the widest display anchors. One side takes half of it, and both

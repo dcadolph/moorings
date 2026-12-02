@@ -21,7 +21,7 @@ func probeSkip(_ opts: ProbeOptions) -> Int32 {
         return 1
     }
     let store = Store()
-    let choices = Choices(slots: [.leftTop: pad.bundle], widths: Widths(left: 40, right: 30))
+    let choices = Choices(slots: [.leftTop: [pad.bundle]], widths: Widths(left: 40, right: 30))
     do {
         try store.save(choices)
     } catch {

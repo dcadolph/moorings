@@ -144,7 +144,7 @@ final class OrganizerRig {
 
 // Test 7: A pinned window is never tiled.
 @Test func testOrganizerSkipsPinned() {
-    let rig = OrganizerRig { $0.slots = [.leftTop: "com.tinyspeck.slackmacgap"] }
+    let rig = OrganizerRig { $0.slots = [.leftTop: ["com.tinyspeck.slackmacgap"]] }
     let slack = rig.windows.add(bundle: "com.tinyspeck.slackmacgap", frame: Frame(x: 1500, y: 200, w: 800, h: 600))
     rig.windows.focusedID = rig.pads[2]
     let s = rig.screens.current()
@@ -241,7 +241,7 @@ final class OrganizerRig {
 
 // Test 15: A pinned window in front is not on the channel's stage, so nothing cycles.
 @Test func testOrganizerCycleChannelPinned() {
-    let rig = OrganizerRig { $0.slots = [.leftTop: "com.tinyspeck.slackmacgap"] }
+    let rig = OrganizerRig { $0.slots = [.leftTop: ["com.tinyspeck.slackmacgap"]] }
     let slack = rig.windows.add(bundle: "com.tinyspeck.slackmacgap", frame: Frame(x: 1500, y: 200, w: 800, h: 600))
     let s = rig.screens.current()
     let scan = rig.windows.scan(s, full: true)
@@ -340,7 +340,7 @@ final class OrganizerRig {
 
 // Test 21a: Fill channel with all works on a laptop host with an app anchored.
 @Test func testOrganizerFillAllNormalHost() {
-    let rig = OrganizerRig { $0.slots = [.leftTop: "com.example.absent"] }
+    let rig = OrganizerRig { $0.slots = [.leftTop: ["com.example.absent"]] }
     rig.screens.screens = FakeScreens.laptop().screens
     rig.engine.passes.moor()
     #expect(rig.organizer.run(Tile.fillAllName))

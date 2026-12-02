@@ -231,7 +231,7 @@ public final class Stage {
         note("strip", strip)
         let t0 = host.now
         choose {
-            $0.slots = [.leftTop: pad.bundle]
+            $0.slots = [.leftTop: [pad.bundle]]
             $0.widths = Scenarios.widths
             $0.slotStacks = false
             $0.paused = paused

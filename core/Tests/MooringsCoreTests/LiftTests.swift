@@ -123,7 +123,7 @@ struct LiftWorld {
 }
 
 // liftAnchors returns Anchors with Slack on the left and iTerm on the right, both opening.
-func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: slack, .rightTop: iterm])) -> Anchors {
+func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: [slack], .rightTop: [iterm]])) -> Anchors {
     let anchors = Anchors(choices: choices)
     anchors.launch(now: 1000)
     return anchors
@@ -227,7 +227,7 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: slack, .rightTop
 // window rule, so it is turned into a channel fill only when fullscreenFills is on.
 @Test func testLiftSecondWindowFullscreen() {
     for fills in [true, false] {
-        var choices = Choices(slots: [.leftTop: slack, .rightTop: iterm])
+        var choices = Choices(slots: [.leftTop: [slack], .rightTop: [iterm]])
         choices.slotStacks = false
         choices.fullscreenFills = fills
         let anchors = liftAnchors(choices)
@@ -244,7 +244,7 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: slack, .rightTop
 // Test: With slotStacks on, a pinned app's other window in native fullscreen follows the pin rule:
 // it is asked to leave fullscreen and then returns to the slot.
 @Test func testLiftSecondWindowFullscreenStacks() {
-    var choices = Choices(slots: [.leftTop: slack, .rightTop: iterm])
+    var choices = Choices(slots: [.leftTop: [slack], .rightTop: [iterm]])
     choices.fullscreenFills = false
     choices.pinFullscreenFills = true
     let anchors = liftAnchors(choices)
@@ -264,7 +264,7 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: slack, .rightTop
 // A video player's fullscreen window stays fullscreen while the anchored browser window it came from
 // leaves the scan, as Safari's does on the fullscreen Space, and the player is never adopted.
 @Test func testLiftPlayerWindowWhileHolderHidden() {
-    var choices = Choices(slots: [.leftTop: safari])
+    var choices = Choices(slots: [.leftTop: [safari]])
     choices.pinFullscreenFills = true
     let anchors = liftAnchors(choices)
     var world = LiftWorld()
@@ -282,7 +282,7 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: slack, .rightTop
 
 // A window that is already fullscreen when the pin first sees it is neither adopted nor sent back.
 @Test func testLiftPlayerWindowBornFullscreen() {
-    var choices = Choices(slots: [.leftTop: safari])
+    var choices = Choices(slots: [.leftTop: [safari]])
     choices.pinFullscreenFills = true
     let anchors = liftAnchors(choices)
     var world = LiftWorld()
@@ -295,7 +295,7 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: slack, .rightTop
 
 // Once the player closes and the browser window comes back, the browser takes the slot again.
 @Test func testLiftHolderReturnsAfterPlayer() {
-    var choices = Choices(slots: [.leftTop: safari])
+    var choices = Choices(slots: [.leftTop: [safari]])
     choices.pinFullscreenFills = true
     let anchors = liftAnchors(choices)
     var world = LiftWorld()
@@ -387,7 +387,7 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: slack, .rightTop
 // Lua case 167: A bottom row that will not shrink in height keeps its bottom edge.
 @Test func testLiftFloorBottom() {
     let finder = "com.apple.finder"
-    let anchors = liftAnchors(Choices(slots: [.leftTop: slack, .leftBottom: finder]))
+    let anchors = liftAnchors(Choices(slots: [.leftTop: [slack], .leftBottom: [finder]]))
     var world = LiftWorld()
     world.add(slack, leftFull)
     let w = world.add(finder, Frame(x: 1000, y: 100, w: 600, h: 400))
@@ -555,7 +555,7 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: slack, .rightTop
 // Lua case 175: Lifting a pin puts it over its strip and the channel at full height, stopping at
 // the other strip, and lowers it again. Re-moor also lowers it.
 @Test func testLiftLiftsAndLowers() {
-    let anchors = liftAnchors(Choices(slots: [.leftTop: notes, .leftBottom: slack, .rightTop: iterm]))
+    let anchors = liftAnchors(Choices(slots: [.leftTop: [notes], .leftBottom: [slack], .rightTop: [iterm]]))
     var world = LiftWorld()
     let n = world.add(notes, Frame(x: 600, y: 100, w: 500, h: 500))
     let s = world.add(slack, Frame(x: 700, y: 200, w: 500, h: 500))
@@ -834,7 +834,7 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: slack, .rightTop
 
 // Swift only: a pin that refuses a height keeps it learned.
 @Test func testLiftFloorHeight() {
-    let anchors = liftAnchors(Choices(slots: [.leftTop: slack, .leftBottom: notes]))
+    let anchors = liftAnchors(Choices(slots: [.leftTop: [slack], .leftBottom: [notes]]))
     var world = LiftWorld()
     let s = world.add(slack, Frame(x: 900, y: 100, w: 400, h: 600))
     world.minSize[s] = (300, 900)
