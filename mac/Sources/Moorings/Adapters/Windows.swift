@@ -26,6 +26,10 @@ extension Screens {
 final class Windows {
     // timeout caps how long one Accessibility call to a busy app may block the main thread.
     static let timeout: Float = 0.25
+    // retryTimeout caps the scan's call to an app that failed its last scan, other than the front app,
+    // so asking whether a hung app has recovered never holds the main thread long enough for the
+    // system to turn the event taps off.
+    static let retryTimeout: Float = 0.05
 
     // roundTrips counts the Accessibility calls this process has made that cross to another
     // process, so a caller can read it before and after a phase and take the difference.
@@ -216,7 +220,15 @@ final class Windows {
             }
             let app = appElement(pid)
             scanned.insert(pid)
-            guard let read = Self.appWindows(app) else {
+            let retry = misses[pid] != nil && pid != front
+            if retry {
+                AXUIElementSetMessagingTimeout(app, Self.retryTimeout)
+            }
+            let answer = Self.appWindows(app)
+            if retry {
+                AXUIElementSetMessagingTimeout(app, Self.timeout)
+            }
+            guard let read = answer else {
                 slow.insert(pid)
                 misses[pid, default: 0] += 1
                 stall(pid)
