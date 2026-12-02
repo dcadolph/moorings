@@ -52,13 +52,13 @@
 <details><summary>Why is Moorings not on the Mac App Store?</summary><p>Store apps must run in Apple's sandbox, and a sandboxed build of Moorings could not move other apps' windows. Moorings ships from GitHub and Homebrew instead, signed with a Developer ID and notarized by Apple.</p></details>
 
 <h2 id="ultrawide">Set up your ultrawide</h2>
-<p>A display at least 2.2 times as wide as it is tall counts as an ultrawide. It gets four slots, a top and a bottom on each side, and the open middle between them is the channel.</p>
+<p>A display at least 2.2 times as wide as it is tall counts as an ultrawide. It gets four slots, a top and a bottom on each side, each holding up to three apps side by side, and the open middle between them is the channel.</p>
 <p>No ultrawide? Moorings anchors on your widest display instead. One side takes half of it, and both sides take a third each on a display at least 1920 points wide. On a laptop the left side holds and the right side's apps wait in the channel.</p>
 <h3>Steps</h3>
 <ol>
   <li>Click the app you want on an edge so it is in front.</li>
   <li>Open the Moorings menu and choose <b>Anchor</b> <i>app</i>, then pick Left top, Left bottom, Right top or Right bottom. Its window moves to that edge and stays there.</li>
-  <li>Repeat for up to three more apps. An app alone on its side takes the full height.</li>
+  <li>Repeat for more apps, up to three in each slot. An app alone on its side takes the full height. Apps that share a slot sit side by side in the order Anchored apps lists them, and <b>Swap with</b> or <b>Move left</b> and <b>Move right</b> change it.</li>
   <li>Open <b>Widths</b> to pick a preset from the Presets folder, save your own, or choose <b>Adjust strips…</b> to drag the strip edges on screen. Arrow keys step 1 percent, Shift steps 5, Return keeps the change and Escape puts it back. These keys reach the editor whichever app is in front, and go back to your apps when it closes.</li>
   <li>Open <b>Heights</b> to move the line between a side's top and bottom rows, or choose <b>Adjust strips…</b> there too.</li>
 </ol>
@@ -67,7 +67,10 @@
 <details><summary>I dragged an anchored window away and it stayed put.</summary><p>Dragging lets the app go. A banner says to click its green button or press Restore. The Re-moor entry in the menu and Re-moor now also bring it back.</p></details>
 <details><summary>How do I see an anchored app bigger for a moment?</summary><p>Click its green button. It lifts over the channel at full height, and a second click lowers it.</p></details>
 <details><summary>I opened a second window of an anchored app. Where did it go?</summary><p>Into the same slot, in front of the first. The app's row in Anchored apps says how many windows the slot holds. A half or a third on one of them places it inside the slot, and Restore gives it the whole slot back. Control-Option-Command-Down brings the next window in the slot forward, and Control-Option-Command-Up goes back. To keep the extra windows in the channel instead, turn off <b>A slot holds all of an app's windows</b> in Settings, Behavior.</p></details>
-<details><summary>How do I stop anchoring an app?</summary><p>Bring it to the front and choose Unanchor <i>app</i> from the menu, or pick Empty for its slot in Anchored apps. Its window stays where it is.</p></details>
+<details><summary>Moorings asked where to put the app I anchored.</summary><p>Before it anchors an app, Moorings tries it at the size its place would be. When the app will not shrink that far, it says what the app needs and what the slot has, and offers only the answers that work: move it to a slot where it fits, replace an app whose place would make room, or let it cover the slot. Cancel anchors nothing.</p></details>
+<details><summary>What does Cover the slot do?</summary><p>The app takes the whole slot over the slot's other apps. Click one of them and the cover goes to the Dock, and switch back to its app to bring it up again. Turn it on and off from the app's menu in Anchored apps, or Option-click its green button.</p></details>
+<details><summary>An anchored app went to the Dock.</summary><p>When a slot cannot fit all its apps, such as after a display change, Moorings tiles the ones that fit and minimizes the rest, and their rows say <b>in the Dock</b>. Bring one up from the Dock, with Command-Tab, or with <b>Show</b> in its menu, and it stays up until you click an anchored app it covers. Drag it somewhere else and it comes back to that spot next time, and <b>Back to its corner</b> forgets the spot. When room opens, it moves into its place by itself.</p></details>
+<details><summary>How do I stop anchoring an app?</summary><p>Bring it to the front and choose Unanchor <i>app</i> from the menu, or choose Unanchor for it in Anchored apps. <b>Unanchor all</b>, at the bottom of a slot's menu, empties the slot. Windows stay where they are.</p></details>
 
 <h2 id="split">Share your ultrawide with another computer</h2>
 <p>Many ultrawides can show two computers side by side, a mode often called picture by picture. Your Mac then sees only its share of the panel, and Moorings anchors on that share like any other display.</p>

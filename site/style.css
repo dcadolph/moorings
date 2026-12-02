@@ -248,6 +248,10 @@ p b { color: var(--text); font-weight: 600; }
 .slots span { border-radius: 6px; }
 .slots .l span { background: var(--palm); }
 .slots .r span { background: var(--sand); }
+.slots span.t { display: flex; gap: 3px; background: none; }
+.slots span.t i { flex: 1; border-radius: 4px; }
+.slots .l span.t i { background: var(--palm); }
+.slots .r span.t i { background: var(--sand); }
 .slots .mid { display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; border-radius: 6px;
   border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); font: 700 12px var(--sans); letter-spacing: .12em;
   text-transform: uppercase; color: var(--accent); }
