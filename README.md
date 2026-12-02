@@ -465,15 +465,15 @@ panel works everywhere.
 
 ### Anchored apps
 
-An ultrawide has four slots, a top and bottom on each side. A slot holds up to three apps, side
-by side across the slot in the order Anchored apps lists them, or top to bottom when the slot is
-taller than wide. Move earlier and Move later change the order. An app that will not shrink to its
-share keeps its size and the others share the rest. When a slot cannot give each app at least 320
-points, its apps pile up in the whole slot and cycle slot windows brings the next one forward. A
-slot alone on its side takes the full height. A side with nothing anchored gives its width to the
-channel. Widths and Heights set
-the strip widths and the split between rows, with presets. Anchored apps that are not running
-open in the background at launch.
+An ultrawide has four slots, a top and bottom on each side. A slot holds up to three apps, side by
+side across the slot in the order Anchored apps lists them, or top to bottom when the slot is taller
+than wide. Swap with another app, or Move left and right (up and down when stacked), to change the
+order. An app that will not shrink to its share keeps its size and the others share the rest. When a
+slot cannot give each app at least 320 points, its apps pile up in the whole slot and cycle slot
+windows brings the next one forward. A slot alone on its side takes the full height. A side with
+nothing anchored gives its width to the channel. Widths and Heights set the strip widths and the
+split between rows, with presets. Anchored apps that are not running open in the background at
+launch.
 
 When an anchored app quits, its strip stays empty and the channel keeps its width, so no other
 window moves. A window you drag into the empty strip stays there. When the app opens again it
