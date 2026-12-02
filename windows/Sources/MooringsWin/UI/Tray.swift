@@ -126,7 +126,7 @@ final class Tray {
         for key in SlotKey.allCases {
             let current = anchored.apps(key)
             let full = current.count >= SlotKey.capacity
-            var items = [MenuItem(title: "Clear", checked: current.isEmpty, command: .slot(key, ""))]
+            var items = current.isEmpty ? [MenuItem(title: "Empty", checked: true, enabled: false)] : []
             for bundle in current where !apps.contains(bundle) {
                 items.append(MenuItem(title: appName(bundle), checked: true, enabled: false))
             }
@@ -152,6 +152,8 @@ final class Tray {
                         MenuItem(
                             title: "Move \(name) later", enabled: i < current.count - 1, command: .shift(bundle, 1)))
                 }
+                items.append(.separator)
+                items.append(MenuItem(title: "Unanchor all \(current.count) apps", command: .slot(key, "")))
             }
             let holder = current.isEmpty ? "empty" : current.map(appName).joined(separator: ", ")
             slots.append(MenuItem(title: "\(key.title): \(holder)", submenu: items))

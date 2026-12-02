@@ -358,15 +358,8 @@ struct MenuBuilder {
         for key in SlotKey.allCases {
             let current = picks[key] ?? []
             let full = current.count >= SlotKey.capacity
-            var choices: [NSMenuItem] = [
-                ActionItem("Empty", tip: "Leave this slot free and open nothing.", checked: current.isEmpty) {
-                    anchors.assign(key, "")
-                    app.engine.save()
-                }
-            ]
-            if !current.isEmpty {
-                choices.append(.separator())
-            }
+            var choices: [NSMenuItem] =
+                current.isEmpty ? [ActionItem("Empty", tip: "This slot is free.", checked: true) {}, .separator()] : []
             for (i, bundle) in current.enumerated() {
                 choices.append(placeItem(bundle, at: i, of: current.count, running: running.contains(bundle)))
             }
@@ -391,6 +384,17 @@ struct MenuBuilder {
                 ) {
                     chooseApp(key)
                 })
+            if current.count > 1 {
+                choices.append(.separator())
+                choices.append(
+                    ActionItem(
+                        "Unanchor all \(current.count) apps",
+                        tip: "Free this slot. The windows of \(names(current)) stay where they are."
+                    ) {
+                        anchors.assign(key, "")
+                        app.engine.save()
+                    })
+            }
             let held = anchors.slotWindows(key).count
             let title = current.isEmpty ? "Empty" : names(current)
             out.append(folder("\(key.title): \(title)" + (held > 1 ? " (\(held) windows)" : ""), choices))
