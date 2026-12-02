@@ -529,12 +529,36 @@ final class Windows {
     }
 
     // unminimize brings the window with id back from the Dock without activating its app, then
-    // places it at frame.
+    // places it at frame. A window this session never read, such as one Moorings minimized before it
+    // restarted, is found through its app first.
     func unminimize(_ id: WindowID, to frame: Frame) {
-        guard let el = elements[id] else { return }
+        guard let el = elements[id] ?? adopt(id) else { return }
         Windows.roundTrips += 1
         AXUIElementSetAttributeValue(el, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
         move(id, to: frame)
+    }
+
+    // adopt finds the element of the window with id through the app that owns it, caches it, and
+    // returns it, or nil when the window server no longer lists the window or its app is stalled.
+    private func adopt(_ id: WindowID) -> AXUIElement? {
+        guard let pid = Self.ownerPid(id), !stalled(pid),
+            let found = Self.appWindows(appElement(pid))?.windows.first(where: { Self.id($0) == id })
+        else { return nil }
+        elements[id] = found
+        return found
+    }
+
+    // owner returns the bundle of the app that owns the window with id, on screen or not, nil when the
+    // window server does not list it or the app has no bundle id.
+    func owner(_ id: WindowID) -> String? {
+        Self.ownerPid(id).flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
+    }
+
+    // ownerPid returns the process that owns the window with id, on screen or not, nil when the window
+    // server does not list it.
+    nonisolated static func ownerPid(_ id: WindowID) -> pid_t? {
+        let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(id)) as? [[String: Any]]
+        return list?.first?[kCGWindowOwnerPID as String] as? pid_t
     }
 
     // title returns the title of the window with id, nil when the window is gone or its title is empty.

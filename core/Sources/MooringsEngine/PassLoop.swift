@@ -15,6 +15,8 @@ public final class PassLoop {
     public private(set) var lastRead: [WindowID] = []
     // still reports whether the last pass read what the one before read and moved nothing.
     public private(set) var still = false
+    // keptVisits is the visits last handed to the store, so they are saved only when they change.
+    private var keptVisits: Visits?
     // due is when the next pass runs, nil when none is set.
     public private(set) var due: Double?
     // fullWoke is when the last wake came that named no window.
@@ -128,6 +130,11 @@ public final class PassLoop {
             } catch {
                 platform.log.note(.choices, "learned app sizes not saved: \(error)")
             }
+        }
+        let visits = anchors.visits
+        if visits != keptVisits {
+            platform.store.saveVisits(visits)
+            keptVisits = visits
         }
         let read = list.map(\.id), frames = list.map(\.frame)
         still = moves.isEmpty && !held && read == lastRead && frames == lastFrames

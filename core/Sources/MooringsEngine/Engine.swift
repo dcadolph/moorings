@@ -175,6 +175,10 @@ public final class Engine {
         let loaded = platform.store.load()
         anchors = Anchors(choices: loaded.choices)
         fallback = loaded.fallback
+        if var kept = platform.store.loadVisits() {
+            kept.sunk = kept.sunk.filter { id, bundle in platform.windows.owner(id).map { $0 == bundle } ?? true }
+            anchors.resume(kept)
+        }
         wasReady = platform.windows.ready
         lastHost = Self.hostKey(platform.screens.current())
         _ = actions

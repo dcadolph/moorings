@@ -1058,6 +1058,18 @@ public final class Anchors {
         return spot
     }
 
+    // visits returns what Moorings keeps of its Dock and its visits across its own restart.
+    public var visits: Visits {
+        Visits(sunk: sunk, visiting: visiting.sorted())
+    }
+
+    // resume takes back the windows Moorings sank and the apps the owner brought back, as kept before
+    // Moorings restarted.
+    public func resume(_ kept: Visits) {
+        sunk.merge(kept.sunk) { $1 }
+        visiting.formUnion(kept.visiting)
+    }
+
     // overlaps reports whether a and b share at least by points across and by points down.
     static func overlaps(_ a: Frame, _ b: Frame, by: Double) -> Bool {
         let across = min(a.x + a.w, b.x + b.w) - max(a.x, b.x)
@@ -1592,5 +1604,20 @@ public final class Anchors {
     // pin returns the pin in pins for bundle, or nil.
     private func pin(_ bundle: String, in pins: [Pin]) -> Pin? {
         pins.first { $0.bundle == bundle }
+    }
+}
+
+// Visits is what Moorings keeps of its Dock and its visits across its own restart: the windows it
+// sank, by bundle, and the left-out apps the owner brought back.
+public struct Visits: Codable, Equatable, Sendable {
+    // sunk maps each window Moorings sent to the Dock to its app's bundle.
+    public var sunk: [WindowID: String]
+    // visiting lists the left-out apps the owner brought back up.
+    public var visiting: [String]
+
+    // init builds visits from the sunk windows and the visiting apps.
+    public init(sunk: [WindowID: String] = [:], visiting: [String] = []) {
+        self.sunk = sunk
+        self.visiting = visiting
     }
 }
