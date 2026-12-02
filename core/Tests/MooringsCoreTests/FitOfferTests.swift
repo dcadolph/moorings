@@ -17,7 +17,7 @@ func offerAnchors(_ sizes: [String: Floor]) -> Anchors {
     let anchors = offerAnchors(["bw": Floor(w: 600, h: 0), "wyze": Floor(w: 788, h: 816)])
     let offer = anchors.offer("wyze", into: .leftTop, screen: wide, windows: [])
     #expect(offer?.choices.count == 3)
-    #expect(offer?.choices.first == .move(.rightTop, frame: Frame(x: 3328, y: 25, w: 1792, h: 1415)))
+    #expect(offer?.choices.first == .move(.rightTop, frame: Frame(x: 3328, y: 25, w: 1792, h: 1415), pushes: []))
     #expect(offer?.choices.last == .cover(overhang: 109))
     #expect(offer?.preferred == 0)
     #expect(offer?.room == Floor(w: 462, h: 707))
@@ -58,6 +58,47 @@ func offerAnchors(_ sizes: [String: Floor]) -> Anchors {
     #expect(anchors.apps(.leftTop) == ["iterm", "bw", "wyze"] && anchors.isCover("wyze"))
     anchors = offerAnchors(sizes)
     offer = anchors.offer("wyze", into: .leftTop, screen: wide, windows: [])!
-    #expect(anchors.resolve(.move(.rightTop, frame: wide), offer))
+    #expect(anchors.resolve(.move(.rightTop, frame: wide, pushes: []), offer))
     #expect(anchors.apps(.rightTop) == ["wyze"] && anchors.apps(.leftTop) == ["iterm", "bw"])
+}
+
+// windowAt returns a free window of bundle at frame on the host.
+func windowAt(_ bundle: String, _ frame: Frame, id: Int = 50) -> WindowInfo {
+    WindowInfo(id: WindowID(id), bundle: bundle, frame: frame, onHost: true, isMain: true)
+}
+
+// Swift only: an app that takes no more than 1051 x 816 is offered the right top at that size, and
+// no Cover since it cannot cover the slot. A free window in the empty right side is named, since
+// anchoring there moves it to the middle.
+@Test func testFitOfferLargestAndPushes() {
+    let anchors = offerAnchors(["bw": Floor(w: 600, h: 0), "wyze": Floor(w: 788, h: 816)])
+    anchors.choices.appMaxes["wyze"] = Floor(w: 1051, h: 816)
+    let claude = windowAt("claude", Frame(x: 3328, y: 30, w: 1792, h: 1410))
+    let middle = windowAt("notes", Frame(x: 1500, y: 30, w: 1000, h: 800), id: 51)
+    let offer = anchors.offer("wyze", into: .leftTop, screen: wide, windows: [claude, middle])
+    #expect(offer?.choices.first == .move(.rightTop, frame: Frame(x: 3328, y: 25, w: 1051, h: 816), pushes: ["claude"]))
+    #expect(offer?.choices.contains { if case .cover = $0 { true } else { false } } == false)
+    let name = { (b: String) in ["claude": "Claude", "wyze": "Wyze"][b] ?? b }
+    #expect(offer.map { $0.title($0.choices[0], name) } == "Move to right top, 1051 x 816. Claude moves to the middle")
+}
+
+// Swift only: a largest size is learned only from the same shortfall on two moves in a row, never
+// from one a few points short as a terminal snapping to its grid lands, and is dropped once a
+// window is seen larger.
+@Test func testLearnMax() {
+    let anchors = offerAnchors([:])
+    let id = WindowID(7)
+    anchors.held[id] = "wyze"
+    let asked = Frame(x: 3328, y: 25, w: 1792, h: 1410)
+    anchors.learnMax(id, "wyze", asked, Frame(x: 3328, y: 25, w: 1782, h: 1400))
+    anchors.learnMax(id, "wyze", asked, Frame(x: 3328, y: 25, w: 1782, h: 1400))
+    #expect(anchors.choices.appMaxes["wyze"] == nil)
+    let got = Frame(x: 3328, y: 25, w: 1051, h: 816)
+    anchors.learnMax(id, "wyze", asked, got)
+    #expect(anchors.choices.appMaxes["wyze"] == nil)
+    anchors.learnMax(id, "wyze", asked, got)
+    #expect(anchors.choices.appMaxes["wyze"] == Floor(w: 1051, h: 816))
+    #expect(anchors.fit(id, asked, Edges(right: true, bottom: false)) == Frame(x: 4069, y: 25, w: 1051, h: 816))
+    anchors.doubt(windowAt("wyze", Frame(x: 3328, y: 25, w: 1200, h: 800), id: 7))
+    #expect(anchors.choices.appMaxes["wyze"] == Floor(w: 0, h: 816))
 }

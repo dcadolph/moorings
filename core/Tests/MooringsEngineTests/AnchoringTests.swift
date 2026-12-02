@@ -37,3 +37,21 @@ import Testing
     rig.passes.moor()
     #expect(rig.engine.tryAnchor("notes", to: .leftTop) == nil)
 }
+
+// Swift only: an anchored app that takes no more than 1051 x 816 is asked for that size once it has
+// fallen short twice, and is not moved again.
+@Test func testLargestSizeStopsRetries() {
+    let rig = PassRig(.rightTop, slots: [.rightTop: ["wyze"]])
+    rig.windows.add(bundle: "wyze", frame: Frame(x: 2000, y: 200, w: 900, h: 700), maxW: 1051, maxH: 816)
+    for _ in 0..<6 {
+        rig.passes.moor()
+        rig.clock.advance(by: 1)
+    }
+    #expect(rig.anchors.choices.appMaxes["wyze"] == Floor(w: 1051, h: 816))
+    let before = rig.moves.count
+    for _ in 0..<4 {
+        rig.passes.moor()
+        rig.clock.advance(by: 1)
+    }
+    #expect(rig.moves.count == before)
+}
