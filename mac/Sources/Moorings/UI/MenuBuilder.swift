@@ -305,8 +305,10 @@ struct MenuBuilder {
                     ? "This slot holds \(SlotKey.capacity) apps. Unanchor one to make room."
                     : "Anchor \(name) here beside \(names(current))."
             return ActionItem(key.title + (full ? " (full)" : ""), tip: tip, enabled: !full) {
-                anchors.add(key, bundle)
-                app.engine.save()
+                asking(key, bundle) {
+                    anchors.add(key, bundle)
+                    app.engine.save()
+                }
             } as NSMenuItem
         }
         return folder("Anchor \(name)", targets)
@@ -452,10 +454,28 @@ struct MenuBuilder {
     // lock adds bundle to the slot key and opens it like a Dock click. While paused it says the app
     // will not move there until Resume Moorings.
     private func lock(_ key: SlotKey, _ bundle: String) {
-        guard anchors.lock(key, bundle, now: AppDelegate.now) else { return }
-        app.engine.save()
-        app.open(bundle, background: false)
-        notifyPaused("\(appName(bundle)) is anchored to the \(key.title.lowercased()) slot")
+        asking(key, bundle) {
+            guard anchors.lock(key, bundle, now: AppDelegate.now) else { return }
+            app.engine.save()
+            app.open(bundle, background: false)
+            notifyPaused("\(appName(bundle)) is anchored to the \(key.title.lowercased()) slot")
+        }
+    }
+
+    // asking runs anchor when bundle fits key. When it does not, it asks the owner what to do after
+    // the menu closes, carries out the choice, and leaves everything as it was on Cancel.
+    private func asking(_ key: SlotKey, _ bundle: String, anchor: @escaping () -> Void) {
+        guard let offer = app.engine.tryAnchor(bundle, to: key) else {
+            anchor()
+            return
+        }
+        DispatchQueue.main.async { [self] in
+            FitDialog.ask(offer, name: appName) { choice in
+                guard let choice, anchors.resolve(choice, offer) else { return }
+                app.engine.save()
+                app.open(bundle, background: false)
+            }
+        }
     }
 
     // notifyPaused shows a banner saying change waits for Resume Moorings, when Moorings is paused.
