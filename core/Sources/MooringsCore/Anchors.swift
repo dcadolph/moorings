@@ -136,6 +136,9 @@ public struct Choices: Equatable, Sendable, Codable {
     // appSizes holds the smallest size each anchored app's windows were seen to keep, by bundle, so a
     // relaunched app gets a tile it fits on the first pass. Moorings learns it; the owner never sets it.
     public var appSizes: [String: Floor] = [:]
+    // covers lists the anchored apps the owner set to cover their whole slot, over the slot's tiles,
+    // until another app of the slot comes to the front.
+    public var covers: [String] = []
 
     // init builds a set of choices.
     public init(
@@ -156,7 +159,7 @@ public struct Choices: Equatable, Sendable, Codable {
             sizes, gapPx
         case ignores, snap, workspaces, checkUpdates, installUpdates, mouseButtons, behavior, snapping, stacking
         case chains, menu, appRules, buttonClicks, profiles, activeProfile, overlay, tiling, slotStacks
-        case channelCycle, appSizes
+        case channelCycle, appSizes, covers
     }
 
     // init decodes saved choices, skipping unknown slots and keeping what else is readable.
@@ -194,6 +197,7 @@ public struct Choices: Equatable, Sendable, Codable {
         slotStacks = (try? c.decodeIfPresent(Bool.self, forKey: .slotStacks)) ?? true
         channelCycle = (try? c.decodeIfPresent(Bool.self, forKey: .channelCycle)) ?? true
         appSizes = (try? c.decodeIfPresent([String: Floor].self, forKey: .appSizes)) ?? [:]
+        covers = (try? c.decodeIfPresent([String].self, forKey: .covers)) ?? []
     }
 
     // encode writes the choices with slots keyed by slot name.
@@ -231,6 +235,9 @@ public struct Choices: Equatable, Sendable, Codable {
         try c.encode(channelCycle, forKey: .channelCycle)
         if !appSizes.isEmpty {
             try c.encode(appSizes, forKey: .appSizes)
+        }
+        if !covers.isEmpty {
+            try c.encode(covers, forKey: .covers)
         }
     }
 
@@ -552,6 +559,14 @@ public final class Anchors {
     // sankFor holds the left-out apps whose windows were already minimized while they stay left out,
     // so a window the owner brings back is not sent down again.
     var sankFor: Set<String> = []
+    // coverDown holds the cover apps whose windows moorings minimized so the slot's tiles show.
+    var coverDown: Set<String> = []
+    // coverSeen holds the cover windows a pass has seen, so a new one that opens behind is sent down.
+    var coverSeen: Set<WindowID> = []
+    // lastFront is the app that was in front at the last pass that knew one.
+    var lastFront: String?
+    // activatedApp is the app the platform last said came to the front, read once by the next pass.
+    public var activatedApp: String?
     // dragging reports whether a pass saw the mouse button down since the last pass that acted.
     var dragging = false
     // seenAt records where each free window was left by the last pass that acted.
@@ -674,12 +689,38 @@ public final class Anchors {
         return true
     }
 
+    // holds reports whether a pin held the window with id at the last pass.
+    public func holds(_ id: WindowID) -> Bool {
+        held[id] != nil
+    }
+
+    // isCover reports whether bundle covers its slot.
+    public func isCover(_ bundle: String) -> Bool {
+        choices.covers.contains(bundle)
+    }
+
+    // toggleCover makes the anchored app bundle cover its slot, or puts it back among the slot's
+    // tiles, and reports whether it covers now. An app not anchored never covers.
+    @discardableResult
+    public func toggleCover(_ bundle: String) -> Bool {
+        coverDown.remove(bundle)
+        if isCover(bundle) {
+            choices.covers.removeAll { $0 == bundle }
+            return false
+        }
+        guard slot(of: bundle) != nil else { return false }
+        choices.covers.append(bundle)
+        return true
+    }
+
     // unanchor takes bundle out of every slot.
     public func unanchor(_ bundle: String) {
         guard !bundle.isEmpty else { return }
         for key in SlotKey.allCases where choices.slots[key]?.contains(bundle) ?? false {
             choices.slots[key] = choices.slots[key]?.filter { $0 != bundle }
         }
+        choices.covers.removeAll { $0 == bundle }
+        coverDown.remove(bundle)
     }
 
     // shift moves bundle by steps among the apps of its slot, earlier when steps is negative, and
@@ -928,6 +969,16 @@ public final class Anchors {
                 ? Frame(x: lo, y: area.y, w: hi - lo, h: area.h) : Frame(x: area.x, y: lo, w: area.w, h: hi - lo)
         }
         return (frames, out)
+    }
+
+    // coversToLower returns the cover apps to send down because front, a tiled app of their slot,
+    // just came to the front. Only a change of front lowers a cover, so one the owner brings back
+    // stays up.
+    func coversToLower(_ front: String?, _ pins: [Pin]) -> Set<String> {
+        guard let front, front != lastFront, !isCover(front), let slot = pins.first(where: { $0.bundle == front })?.slot
+        else { return [] }
+        let covers = pins.filter { $0.slot == slot && isCover($0.bundle) && !coverDown.contains($0.bundle) }
+        return Set(covers.map(\.bundle))
     }
 
     // knownSize returns the largest size bundle's held windows were seen to keep, or its saved size
@@ -1277,8 +1328,11 @@ public final class Anchors {
             guard let first = inSlot.first else { continue }
             let pct = key.side == .left ? use.left : use.right
             let area = Geometry.slot(screen, key.side, rows[first.bundle] ?? nil, pct, topPct: h[key.side])
-            let laid = tiles(inSlot, area, windows: scene.windows)
+            let laid = tiles(inSlot.filter { !isCover($0.bundle) }, area, windows: scene.windows)
             tileAreas.merge(laid.frames) { $1 }
+            for pin in inSlot where isCover(pin.bundle) {
+                tileAreas[pin.bundle] = area
+            }
             for bundle in laid.out {
                 tileAreas[bundle] = area
             }
@@ -1289,6 +1343,13 @@ public final class Anchors {
         lastChannel = ch
         var moves: [Move] = []
         var seen: Set<WindowID> = []
+        let front = activatedApp ?? scene.focused.flatMap { id in scene.windows.first { $0.id == id }?.bundle }
+        activatedApp = nil
+        let lowering = coversToLower(front, pins)
+        if let front, front != lastFront, isCover(front) {
+            coverDown.remove(front)
+        }
+        lastFront = front ?? lastFront
         for w in scene.windows {
             seen.insert(w.id)
             if let pin = pin(w.bundle, in: pins), pinsWindow(pin, w) {
@@ -1310,6 +1371,16 @@ public final class Anchors {
                     sunk[w.id] = pin.bundle
                     moves.append(Move(id: w.id, frame: w.frame, minimize: true))
                     continue
+                }
+                if isCover(pin.bundle) {
+                    let opened = coverSeen.insert(w.id).inserted && front != pin.bundle
+                    if opened || lowering.contains(pin.bundle) {
+                        sunk[w.id] = pin.bundle
+                        coverDown.insert(pin.bundle)
+                        moves.append(Move(id: w.id, frame: w.frame, minimize: true))
+                        continue
+                    }
+                    coverDown.remove(pin.bundle)
                 }
                 let side = pin.slot.side
                 let row = rows[pin.bundle] ?? nil
@@ -1364,7 +1435,9 @@ public final class Anchors {
             }
         }
         sankFor = leftOut
-        for (id, bundle) in sunk.sorted(by: { $0.key < $1.key }) where !seen.contains(id) && !leftOut.contains(bundle) {
+        coverSeen.formIntersection(seen)
+        for (id, bundle) in sunk.sorted(by: { $0.key < $1.key })
+        where !seen.contains(id) && !leftOut.contains(bundle) && !coverDown.contains(bundle) {
             sunk[id] = nil
             moves.append(Move(id: id, frame: tileAreas[bundle] ?? ch, restore: true))
         }

@@ -75,7 +75,7 @@ func covered(_ frames: [Frame]) -> Double {
     for n in Tile.names {
         #expect(Tile.handles(n))
     }
-    #expect(Tile.names.count == 15 && Set(Tile.names).count == 15)
+    #expect(Tile.names.count == 16 && Set(Tile.names).count == 16)
     #expect(!Tile.handles("left-half"))
 }
 

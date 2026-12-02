@@ -418,17 +418,27 @@ public enum ButtonClicks {
     // bound reports whether any binding takes a click with modifier, so a click no binding takes
     // skips the button lookup.
     public static func bound(_ clicks: [String: String], modifier: String) -> Bool {
-        WindowButton.allCases.contains { clicks[key($0, modifier)] != nil }
+        WindowButton.allCases.contains { (clicks[key($0, modifier)] ?? defaultClicks[key($0, modifier)]) != nil }
     }
 
     // action returns the action bound to button clicked with modifier, or nil when none is bound or
-    // the bound action is not known and not one of sizes.
+    // the bound action is not known and not one of sizes. pinned says the window is anchored, which
+    // lets defaultClicks answer.
     public static func action(
-        _ clicks: [String: String], _ button: WindowButton, _ modifier: String, sizes: Set<String> = []
+        _ clicks: [String: String], _ button: WindowButton, _ modifier: String, sizes: Set<String> = [],
+        pinned: Bool = false
     ) -> String? {
-        guard let name = clicks[key(button, modifier)], Keymaps.known(name) || sizes.contains(name) else { return nil }
+        let key = key(button, modifier)
+        guard let name = clicks[key] ?? (pinned ? defaultClicks[key] : nil), Keymaps.known(name) || sizes.contains(name)
+        else {
+            return nil
+        }
         return name
     }
+
+    // defaultClicks binds the clicks that do something on an anchored window with no binding saved:
+    // Option-click on the green button covers the slot. Binding the click to "" turns it off.
+    public static let defaultClicks = [key(.green, "option"): Tile.fillSlotName]
 
     // near reports whether p sits in the top left corner of a window at frame, where the title bar
     // buttons are.

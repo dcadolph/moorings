@@ -108,8 +108,12 @@ public enum Tile {
         [
             "tile-columns", "tile-rows", "tile-all", "tile-active-app", "cascade-all", "cascade-active-app",
             "cycle-stacked-windows", "cycle-stacked-windows-backward", "cycle-slot-windows",
-            "cycle-slot-windows-backward", "reverse-all",
+            "cycle-slot-windows-backward", fillSlotName, "reverse-all",
         ] + channelNames
+
+    // fillSlotName is the action that makes the front anchored app cover its whole slot, or puts it
+    // back among the slot's tiles.
+    public static let fillSlotName = "fill-slot"
 
     // fitName is the action that lays every channel window out at once.
     public static let fitName = "fit-channel"
