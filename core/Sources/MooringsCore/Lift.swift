@@ -28,12 +28,18 @@ struct ZoomFill: Equatable {
     var from: Frame
 }
 
-// Floor is the smallest size a window was seen to keep.
-struct Floor: Equatable {
-    // w is the smallest width.
-    var w: Double
-    // h is the smallest height.
-    var h: Double
+// Floor is the smallest size a window, or an app's windows, was seen to keep.
+public struct Floor: Codable, Equatable, Sendable {
+    // w is the smallest width, zero when none was learned.
+    public var w: Double
+    // h is the smallest height, zero when none was learned.
+    public var h: Double
+
+    // init makes a floor of w by h.
+    public init(w: Double, h: Double) {
+        self.w = w
+        self.h = h
+    }
 }
 
 // ZoomAction is what a click on a green button does.
@@ -90,6 +96,29 @@ extension Anchors {
             fl.h = w.frame.h
         }
         floors[w.id] = fl
+        if let bundle = held[w.id], let known = choices.appSizes[bundle],
+            fl.w < known.w - Self.tolerance || fl.h < known.h - Self.tolerance
+        {
+            choices.appSizes[bundle] = Floor(w: min(known.w, fl.w), h: min(known.h, fl.h))
+            sizesChanged = true
+        }
+    }
+
+    // learn raises the saved size of bundle to floor on each axis floor is larger, and marks the
+    // sizes changed when it does.
+    func learn(_ bundle: String, _ floor: Floor) {
+        let known = choices.appSizes[bundle] ?? Floor(w: 0, h: 0)
+        let next = Floor(w: max(known.w, floor.w), h: max(known.h, floor.h))
+        guard next != known else { return }
+        choices.appSizes[bundle] = next
+        sizesChanged = true
+    }
+
+    // takeSizesChanged reports whether an app's learned size changed since it last ran, and clears
+    // the mark, so the caller saves the choices once per change.
+    public func takeSizesChanged() -> Bool {
+        defer { sizesChanged = false }
+        return sizesChanged
     }
 
     // cap keeps the floor of the free window with id inside channel ch, so no floor holds it past
@@ -148,9 +177,13 @@ extension Anchors {
         }
         // Only an axis the window refused is learned, so a slot's own size never becomes a minimum.
         let prior = floors[move.id]
-        floors[move.id] = Floor(
+        let learned = Floor(
             w: got.w > move.frame.w + Self.tolerance ? got.w : prior?.w ?? 0,
             h: got.h > move.frame.h + Self.tolerance ? got.h : prior?.h ?? 0)
+        floors[move.id] = learned
+        if let bundle = held[move.id] {
+            learn(bundle, learned)
+        }
         let want = fit(move.id, move.target, move.anchor)
         if Actions.near(got, want, tolerance: Self.tolerance) {
             return nil

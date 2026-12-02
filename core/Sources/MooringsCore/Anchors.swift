@@ -133,6 +133,9 @@ public struct Choices: Equatable, Sendable, Codable {
     // channelCycle reports whether Control-Left and Control-Right walk the channel's windows while the
     // front window fills the channel.
     public var channelCycle: Bool = true
+    // appSizes holds the smallest size each anchored app's windows were seen to keep, by bundle, so a
+    // relaunched app gets a tile it fits on the first pass. Moorings learns it; the owner never sets it.
+    public var appSizes: [String: Floor] = [:]
 
     // init builds a set of choices.
     public init(
@@ -153,7 +156,7 @@ public struct Choices: Equatable, Sendable, Codable {
             sizes, gapPx
         case ignores, snap, workspaces, checkUpdates, installUpdates, mouseButtons, behavior, snapping, stacking
         case chains, menu, appRules, buttonClicks, profiles, activeProfile, overlay, tiling, slotStacks
-        case channelCycle
+        case channelCycle, appSizes
     }
 
     // init decodes saved choices, skipping unknown slots and keeping what else is readable.
@@ -190,6 +193,7 @@ public struct Choices: Equatable, Sendable, Codable {
         activeProfile = try? c.decodeIfPresent(String.self, forKey: .activeProfile)
         slotStacks = (try? c.decodeIfPresent(Bool.self, forKey: .slotStacks)) ?? true
         channelCycle = (try? c.decodeIfPresent(Bool.self, forKey: .channelCycle)) ?? true
+        appSizes = (try? c.decodeIfPresent([String: Floor].self, forKey: .appSizes)) ?? [:]
     }
 
     // encode writes the choices with slots keyed by slot name.
@@ -225,6 +229,9 @@ public struct Choices: Equatable, Sendable, Codable {
         try c.encodeIfPresent(activeProfile, forKey: .activeProfile)
         try c.encode(slotStacks, forKey: .slotStacks)
         try c.encode(channelCycle, forKey: .channelCycle)
+        if !appSizes.isEmpty {
+            try c.encode(appSizes, forKey: .appSizes)
+        }
     }
 
     // restoringDefaults returns the default choices with the owner's own data kept: anchored apps, strip
@@ -527,6 +534,8 @@ public final class Anchors {
     public var history = History()
     // floors records the smallest size each window was seen to keep.
     var floors: [WindowID: Floor] = [:]
+    // sizesChanged reports whether an app's learned size changed since takeSizesChanged last ran.
+    var sizesChanged = false
     // dragging reports whether a pass saw the mouse button down since the last pass that acted.
     var dragging = false
     // seenAt records where each free window was left by the last pass that acted.
@@ -699,8 +708,13 @@ public final class Anchors {
     }
 
     // remoorNow forgets the windows on hold, the learned sizes, the releases and the lifts, so the
-    // next pass places everything again.
-    public func remoorNow() {
+    // next pass places everything again. keepAppSizes keeps what each app was seen to keep, for a
+    // display change rather than the owner asking.
+    public func remoorNow(keepAppSizes: Bool = false) {
+        if !keepAppSizes && !choices.appSizes.isEmpty {
+            choices.appSizes = [:]
+            sizesChanged = true
+        }
         bursts = [:]
         floors = [:]
         placed = [:]
@@ -1189,6 +1203,9 @@ public final class Anchors {
             if let pin = pin(w.bundle, in: all), pinsWindow(pin, w) {
                 shown.insert(pin.bundle)
                 held[w.id] = pin.bundle
+                if floors[w.id] == nil, let known = choices.appSizes[pin.bundle] {
+                    floors[w.id] = known
+                }
             }
         }
         present = shown

@@ -426,7 +426,8 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: [slack], .rightT
     #expect(world.frame(w) == leftFull)
 }
 
-// Lua case 169: What was learned goes when the window closes and on Re-moor now.
+// Lua case 169, changed in Swift: what was learned stays with the app when its window closes, and
+// goes on Re-moor now.
 @Test func testLiftFloorForgotten() {
     let anchors = liftAnchors()
     var world = LiftWorld()
@@ -438,6 +439,9 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: [slack], .rightT
     world.pass(anchors)
     world.windows = kept
     world.minSize[w] = nil
+    world.pass(anchors)
+    #expect(world.frame(w) == Frame(x: 0, y: 25, w: 668, h: 1415))
+    anchors.remoorNow()
     world.pass(anchors)
     #expect(world.frame(w) == leftFull)
     world.minSize[w] = (668, 0)

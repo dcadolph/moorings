@@ -122,6 +122,13 @@ public final class PassLoop {
         for move in moves {
             apply(move, bundle: list.first { $0.id == move.id }?.bundle ?? "?")
         }
+        if anchors.takeSizesChanged() {
+            do {
+                try platform.store.save(anchors.choices)
+            } catch {
+                platform.log.note(.choices, "learned app sizes not saved: \(error)")
+            }
+        }
         let read = list.map(\.id), frames = list.map(\.frame)
         still = moves.isEmpty && !held && read == lastRead && frames == lastFrames
         lastRead = read
