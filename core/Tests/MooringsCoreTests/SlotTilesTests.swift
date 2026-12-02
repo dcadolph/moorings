@@ -698,3 +698,21 @@ func passAgain(_ anchors: Anchors, _ world: inout TestWorld) {
     #expect(world.minimized.isEmpty)
     #expect(restarted.visiting == ["c"])
 }
+
+// Swift only: the first time a visit ends the pass names the app and the one the owner focused, for
+// the banner, and later trips to the Dock pass silently. The menu sees the app as down.
+@Test func testSlotTilesFirstPutAwayIsTold() {
+    var (anchors, world, ids) = leftOutWorld()
+    for round in 0..<2 {
+        anchors.activatedApp = "c"
+        world.focused = ids["c"]
+        passAgain(anchors, &world)
+        #expect(!anchors.isDown("c"))
+        world.focused = ids["a"]
+        passAgain(anchors, &world)
+        #expect(anchors.isDown("c"))
+        #expect(anchors.justPutAway.map(\.app) == (round == 0 ? ["c"] : []))
+        #expect(anchors.justPutAway.map(\.by) == (round == 0 ? ["a"] : []))
+    }
+    #expect(anchors.choices.toldPutAway == ["c"])
+}

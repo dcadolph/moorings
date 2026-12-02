@@ -93,6 +93,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             platform: platform, features: .all, platformActions: MacActions(app: self),
             throwViews: ThrowViews(footprint: Footprint(), grid: GridPanel()))
         e.passes.greenButton = true
+        e.passes.dock = "the Dock"
+        e.passes.switcher = "Command-Tab"
         return e
     }()
     // hotkeys runs a window action when its shortcut is pressed.

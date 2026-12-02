@@ -450,13 +450,39 @@ struct MenuBuilder {
         return out
     }
 
-    // placeItem builds the folder for bundle, the app at index i of the apps of its slot: swap it
-    // with the other app, or move it a place up, down, left or right as stacked says the slot lays
-    // its apps, or unanchor it. running says whether the app is open.
+    // placeItem builds the folder for bundle, the app at index i of the apps of its slot: show it
+    // when the slot has no room and it waits in the Dock, put it back in its corner when it was
+    // dragged, swap it with the other app, or move it a place up, down, left or right as stacked says
+    // the slot lays its apps, or unanchor it. running says whether the app is open.
     private func placeItem(_ bundle: String, at i: Int, of apps: [String], stacked: Bool, running: Bool) -> NSMenuItem {
         let name = appName(bundle)
         let count = apps.count
+        let down = anchors.isDown(bundle)
         var items: [NSMenuItem] = []
+        if down {
+            items.append(
+                ActionItem(
+                    "Show \(name)",
+                    tip: "\(name) waits in the Dock because this corner has no room for it. Show brings it up "
+                        + "over the corner until you click an app it covers."
+                ) {
+                    app.engine.activated(bundle)
+                })
+        }
+        if anchors.choices.spots[bundle] != nil {
+            items.append(
+                ActionItem(
+                    "Back to its corner",
+                    tip: "Forget where you dragged \(name), so it comes up in its corner next time.", stays: true
+                ) {
+                    anchors.clearSpot(bundle)
+                    app.engine.save()
+                    app.engine.wake()
+                })
+        }
+        if !items.isEmpty {
+            items.append(.separator())
+        }
         if count == 2 {
             let other = appName(apps[1 - i])
             items.append(
@@ -497,7 +523,8 @@ struct MenuBuilder {
                 app.engine.save()
                 notifyPaused("\(name) is unanchored")
             })
-        let entry = folder(running ? name : "\(name) (not running)", items, id: bundle)
+        let title = running ? (down ? "\(name) (in the Dock)" : name) : "\(name) (not running)"
+        let entry = folder(title, items, id: bundle)
         entry.state = .on
         entry.toolTip =
             running

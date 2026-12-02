@@ -145,6 +145,9 @@ public struct Choices: Equatable, Sendable, Codable {
     // spots holds, by bundle, where the owner last dragged a left-out app he brought back, so its next
     // visit opens there.
     public var spots: [String: Frame] = [:]
+    // toldPutAway lists the apps whose first trip back to the Dock after a visit the owner was told
+    // of, so the banner shows once per app.
+    public var toldPutAway: [String] = []
 
     // init builds a set of choices.
     public init(
@@ -165,7 +168,7 @@ public struct Choices: Equatable, Sendable, Codable {
             sizes, gapPx
         case ignores, snap, workspaces, checkUpdates, installUpdates, mouseButtons, behavior, snapping, stacking
         case chains, menu, appRules, buttonClicks, profiles, activeProfile, overlay, tiling, slotStacks
-        case channelCycle, appSizes, appMaxes, covers, spots
+        case channelCycle, appSizes, appMaxes, covers, spots, toldPutAway
     }
 
     // init decodes saved choices, skipping unknown slots and keeping what else is readable.
@@ -206,6 +209,7 @@ public struct Choices: Equatable, Sendable, Codable {
         appMaxes = (try? c.decodeIfPresent([String: Floor].self, forKey: .appMaxes)) ?? [:]
         covers = (try? c.decodeIfPresent([String].self, forKey: .covers)) ?? []
         spots = (try? c.decodeIfPresent([String: Frame].self, forKey: .spots)) ?? [:]
+        toldPutAway = (try? c.decodeIfPresent([String].self, forKey: .toldPutAway)) ?? []
     }
 
     // encode writes the choices with slots keyed by slot name.
@@ -252,6 +256,9 @@ public struct Choices: Equatable, Sendable, Codable {
         }
         if !spots.isEmpty {
             try c.encode(spots, forKey: .spots)
+        }
+        if !toldPutAway.isEmpty {
+            try c.encode(toldPutAway, forKey: .toldPutAway)
         }
     }
 
@@ -615,6 +622,9 @@ public final class Anchors {
     var minPoints: [Side: Double] = [:]
     // minBy names the bundle whose floor sets minPoints on each side.
     public internal(set) var minBy: [Side: String] = [:]
+    // justPutAway lists the visiting apps the last pass sent back to the Dock for the first time, each
+    // with the app the owner focused, for the app to tell the owner where they went.
+    public internal(set) var justPutAway: [(app: String, by: String)] = []
     // justReleased lists the pins the last pass let go, for the app to tell the owner.
     public internal(set) var justReleased: [WindowID] = []
     // justWaiting lists the anchored apps the last pass started holding back because the host is too
@@ -1019,7 +1029,8 @@ public final class Anchors {
     // just came to the front. Only a change of front lowers a cover, so one the owner brings back
     // stays up.
     func coversToLower(_ front: String?, _ pins: [Pin]) -> Set<String> {
-        guard let front, front != lastFront, !isCover(front), !leftOut.contains(front), let slot = pins.first(where: { $0.bundle == front })?.slot
+        guard let front, front != lastFront, !isCover(front), !leftOut.contains(front),
+            let slot = pins.first(where: { $0.bundle == front })?.slot
         else { return [] }
         let covers = pins.filter { $0.slot == slot && isCover($0.bundle) && !coverDown.contains($0.bundle) }
         return Set(covers.map(\.bundle))
@@ -1056,6 +1067,16 @@ public final class Anchors {
         }
         guard let spot = choices.spots[bundle], Self.within(spot, screen) else { return target }
         return spot
+    }
+
+    // isDown reports whether bundle is left out of its slot and sits in the Dock, not visiting.
+    public func isDown(_ bundle: String) -> Bool {
+        leftOut.contains(bundle) && !visiting.contains(bundle) && sunk.values.contains(bundle)
+    }
+
+    // clearSpot forgets where the owner dragged bundle, so its next visit opens in its slot's corner.
+    public func clearSpot(_ bundle: String) {
+        choices.spots[bundle] = nil
     }
 
     // visits returns what Moorings keeps of its Dock and its visits across its own restart.
@@ -1371,6 +1392,7 @@ public final class Anchors {
     // ultrawide.
     public func moor(_ scene: Scene) -> [Move] {
         justReleased = []
+        justPutAway = []
         justWaiting = []
         hostIsUltrawide = scene.isUltrawide
         hostScale = scene.hostScale
@@ -1452,7 +1474,15 @@ public final class Anchors {
             visiting.insert(app)
         }
         activatedApp = nil
-        visiting.subtract(visitsToEnd(scene))
+        let ending = visitsToEnd(scene)
+        visiting.subtract(ending)
+        if let id = scene.focused, let by = held[id] {
+            for app in ending.sorted() where !choices.toldPutAway.contains(app) {
+                choices.toldPutAway.append(app)
+                sizesChanged = true
+                justPutAway.append((app, by))
+            }
+        }
         lastFocused = scene.focused
         var landed: Set<String> = []
         let lowering = coversToLower(front, pins)

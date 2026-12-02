@@ -7,6 +7,10 @@ import MooringsCore
 public final class PassLoop {
     // greenButton reports whether a released pin goes back with a click on its green button.
     public var greenButton = false
+    // dock names where a minimized window goes, for the banners.
+    public var dock = "the taskbar"
+    // switcher names the keys that switch apps, for the banners.
+    public var switcher = "Alt-Tab"
     // tellsRefused reports whether a refused window gets a banner: on Windows a refusal means the
     // window runs as administrator.
     public var tellsRefused = false
@@ -146,6 +150,12 @@ public final class PassLoop {
         for id in anchors.justReleased {
             tellReleased(id, list)
         }
+        for put in anchors.justPutAway {
+            let name = platform.apps.name(put.app)
+            platform.notifier.notify(
+                "\(name) is in \(dock)",
+                Self.putAwayBody(name: name, by: platform.apps.name(put.by), switcher: switcher))
+        }
         for bundle in anchors.justWaiting {
             let name = platform.apps.name(bundle)
             platform.notifier.notify("\(name) waits for a wider display", Self.waitingBody(name))
@@ -237,6 +247,12 @@ public final class PassLoop {
             return "Click its green button to put it back\(key.map { ",\nor press \($0)" } ?? "")."
         }
         return key.map { "Press \($0) on it to put it back." } ?? "Moorings leaves it where you put it."
+    }
+
+    // putAwayBody is the banner body for a visiting app named name sent back to the Dock because the
+    // owner focused by, which it sat over.
+    public static func putAwayBody(name: String, by: String, switcher: String) -> String {
+        "\(switcher) brings \(name) back. Drag it off \(by) to keep it up."
     }
 
     // waitingBody is the banner body for an anchored app named name that waits because the display
