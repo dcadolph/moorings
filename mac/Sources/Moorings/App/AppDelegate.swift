@@ -146,6 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
+        ActionItem.rebuild = { [unowned self] in MenuBuilder(app: self).items() }
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(frontChanged(_:)), name: NSWorkspace.didActivateApplicationNotification,
             object: nil)
