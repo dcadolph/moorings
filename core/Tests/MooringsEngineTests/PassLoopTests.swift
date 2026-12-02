@@ -238,7 +238,7 @@ final class SpellingKeys: Keys {
     rig.clock.advance(by: 1)
     rig.passes.moor()
     let want = [FakeLog.Line(.passes, "pass full read 1 moved 1"), FakeLog.Line(.passes, "pass apps read 1 moved 0")]
-    #expect(rig.log.traces == want)
+    #expect(rig.log.traces.filter { $0.text.hasPrefix("pass ") } == want)
     #expect(!rig.log.lines.contains { $0.text.hasPrefix("pass ") })
 }
 

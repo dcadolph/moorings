@@ -172,9 +172,21 @@ public final class PassLoop {
             platform.windows.exitFullScreen(move.id)
             return
         }
+        if move.minimize {
+            log("window \(move.id) \(bundle): no room in its slot, minimized")
+            platform.windows.minimize(move.id)
+            return
+        }
+        if move.restore {
+            log("window \(move.id) \(bundle): room again, restored to \(move.frame)")
+            platform.windows.unminimize(move.id, to: move.frame)
+            return
+        }
         let w = platform.windows
         w.move(move.id, to: move.frame, from: nil, behavior: anchors.choices.behavior)
         let got = w.frame(move.id)
+        let read = got.map { "\($0)" } ?? "?"
+        platform.log.trace(.passes, "window \(move.id) \(bundle): moved to \(move.frame), read \(read)")
         engine.observers.moved?(move, platform.clock.now, got)
         guard !w.refused.contains(move.id) else { return }
         guard let got else {

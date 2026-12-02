@@ -45,15 +45,15 @@ func tiled(_ slots: [SlotKey: [String]], widths: Widths = deskWidths) -> (Anchor
     #expect(world.frame(ids["c"]!) == Frame(x: 0, y: 968, w: 1382, h: 472))
 }
 
-// Swift only: a slot too small to give each app minTile points piles its apps in the whole slot,
-// while two apps that fit still tile.
-@Test func testSlotTilesTooSmallPiles() {
+// Swift only: in a slot too small to give each app minTile points, the apps that fit tile in order
+// and the rest go to the Dock, while two apps that fit still tile.
+@Test func testSlotTilesLeavesOutWhatDoesNotFit() {
     let narrow = Widths(left: 10, right: 45)
-    let top = Frame(x: 0, y: 25, w: 512, h: 707)
-    let (_, three, ids3) = tiled([.leftTop: ["a", "b", "c"], .leftBottom: ["d"]], widths: narrow)
-    for bundle in ["a", "b", "c"] {
-        #expect(three.frame(ids3[bundle]!) == top, "\(bundle)")
-    }
+    let (anchors, three, ids3) = tiled([.leftTop: ["a", "b", "c"], .leftBottom: ["d"]], widths: narrow)
+    #expect(three.frame(ids3["a"]!) == Frame(x: 0, y: 25, w: 512, h: 354))
+    #expect(three.frame(ids3["b"]!) == Frame(x: 0, y: 379, w: 512, h: 353))
+    #expect(three.minimized.map(\.id) == [ids3["c"]!])
+    #expect(anchors.leftOut == ["c"])
     let (_, two, ids2) = tiled([.leftTop: ["a", "b"], .leftBottom: ["d"]], widths: narrow)
     #expect(two.frame(ids2["a"]!) == Frame(x: 0, y: 25, w: 512, h: 354))
     #expect(two.frame(ids2["b"]!) == Frame(x: 0, y: 379, w: 512, h: 353))
@@ -77,10 +77,12 @@ func tiled(_ slots: [SlotKey: [String]], widths: Widths = deskWidths) -> (Anchor
     _ = anchors.landed(Move(id: b, frame: world.frame(b)), got: huge)
     world.set(b, huge)
     world.pass(anchors)
-    #expect(world.frame(ids["a"]!) == Frame(x: 0, y: 25, w: 1382, h: 707))
+    #expect(world.frame(ids["a"]!) == Frame(x: 0, y: 25, w: 382, h: 707))
+    #expect(world.frame(b) == Frame(x: 382, y: 25, w: 1000, h: 707))
+    #expect(world.minimized.map(\.id) == [ids["c"]!])
 }
 
-// Swift only: cycling walks the windows of one tile, and walks every app of a piled slot.
+// Swift only: cycling walks the windows of one tile, and a left-out app is not among them.
 @Test func testSlotTilesCycleWithinATile() {
     let anchors = Anchors(choices: Choices(slots: [.leftTop: ["a", "b"], .leftBottom: ["d"]], widths: deskWidths))
     var world = TestWorld()
@@ -96,9 +98,10 @@ func tiled(_ slots: [SlotKey: [String]], widths: Widths = deskWidths) -> (Anchor
     #expect(Set(anchors.slotWindows(.leftTop)) == [a1, a2, b1])
     anchors.choices.widths = Widths(left: 10, right: 45)
     anchors.add(.leftTop, "c")
-    world.add("c", Frame(x: 2400, y: 200, w: 800, h: 600))
+    let c = world.add("c", Frame(x: 2400, y: 200, w: 800, h: 600))
     world.pass(anchors)
-    #expect(anchors.nextSlotWindow(after: a2) == b1)
+    #expect(anchors.nextSlotWindow(after: a2) == a1)
+    #expect(world.minimized.map(\.id) == [c])
 }
 
 // Swift only: a slot takes up to SlotKey.capacity apps in the order added, an app added to another
@@ -150,18 +153,32 @@ func tiled(_ slots: [SlotKey: [String]], widths: Widths = deskWidths) -> (Anchor
     }
 }
 
-// stubbornPass runs passes in which each app refuses a width under its minimum in minW, as live
-// apps do, and returns how many moves were refused.
+// stubbornPass runs passes in which each app refuses a width under its minimum in minW and a height
+// under its minimum in minH, as live apps do, and returns how many moves were refused.
 @discardableResult
-func stubbornPass(_ anchors: Anchors, _ world: inout TestWorld, _ minW: [String: Double], passes: Int = 4) -> Int {
+func stubbornPass(
+    _ anchors: Anchors, _ world: inout TestWorld, _ minW: [String: Double], minH: [String: Double] = [:],
+    passes: Int = 4
+) -> Int {
     var refused = 0
     for _ in 0..<passes {
         let scene = Scene(
             screen: world.screen, isUltrawide: true, hostScale: 1, windows: world.windows, focused: nil,
             mouseHeld: false, now: world.clock)
         for move in anchors.moor(scene) {
+            if move.minimize, let i = world.windows.firstIndex(where: { $0.id == move.id }) {
+                world.minimized.append(world.windows.remove(at: i))
+                continue
+            }
+            if move.restore, let i = world.minimized.firstIndex(where: { $0.id == move.id }) {
+                var w = world.minimized.remove(at: i)
+                w.frame = move.frame
+                world.windows.append(w)
+                continue
+            }
             var got = move.frame
             got.w = max(got.w, minW[world.info(move.id).bundle] ?? 0)
+            got.h = max(got.h, minH[world.info(move.id).bundle] ?? 0)
             if got != move.frame {
                 refused += 1
                 _ = anchors.landed(move, got: got)
@@ -224,4 +241,66 @@ func stubbornPass(_ anchors: Anchors, _ world: inout TestWorld, _ minW: [String:
     choices.appSizes = ["com.example.wide": Floor(w: 788, h: 816)]
     let back = try JSONDecoder().decode(Choices.self, from: try JSONEncoder().encode(choices))
     #expect(back.appSizes == choices.appSizes)
+}
+
+// Swift only: the owner's live case on the 1382 point strip. iTerm and Bitwarden (600 wide) tile in
+// halves, Wyze (788 by 816) goes to the Dock with no overlap, and unanchoring Wyze brings it back.
+@Test func testSlotTilesLiveTrioOnTheLeft() {
+    let anchors = Anchors(
+        choices: Choices(slots: [.leftTop: ["iterm", "bw", "wyze"], .leftBottom: ["vpn"]], widths: deskWidths))
+    var world = TestWorld()
+    let it = world.add("iterm", Frame(x: 2000, y: 200, w: 800, h: 600))
+    let bw = world.add("bw", Frame(x: 2100, y: 200, w: 800, h: 600))
+    let wy = world.add("wyze", Frame(x: 2200, y: 200, w: 800, h: 600))
+    world.add("vpn", Frame(x: 2300, y: 200, w: 800, h: 600))
+    stubbornPass(anchors, &world, ["bw": 600, "wyze": 788], minH: ["wyze": 816], passes: 6)
+    #expect(world.frame(it) == Frame(x: 0, y: 25, w: 691, h: 707))
+    #expect(world.frame(bw) == Frame(x: 691, y: 25, w: 691, h: 707))
+    #expect(world.minimized.map(\.id) == [wy])
+    #expect(anchors.leftOut == ["wyze"])
+    anchors.unanchor("wyze")
+    stubbornPass(anchors, &world, ["bw": 600, "wyze": 788], minH: ["wyze": 816])
+    #expect(world.minimized.isEmpty)
+    #expect(inChannel(anchors, world.frame(wy)))
+    #expect(world.frame(it) == Frame(x: 0, y: 25, w: 691, h: 707))
+}
+
+// Swift only: the same three fit the 1792 point right strip as 404, 600 and 788 when the bottom
+// row is free for Wyze's height.
+@Test func testSlotTilesLiveTrioOnTheRight() {
+    let anchors = Anchors(choices: Choices(slots: [.rightTop: ["iterm", "bw", "wyze"]], widths: deskWidths))
+    var world = TestWorld()
+    let it = world.add("iterm", Frame(x: 2000, y: 200, w: 800, h: 600))
+    let bw = world.add("bw", Frame(x: 2100, y: 200, w: 800, h: 600))
+    let wy = world.add("wyze", Frame(x: 2200, y: 200, w: 800, h: 600))
+    stubbornPass(anchors, &world, ["bw": 600, "wyze": 788], passes: 6)
+    #expect(world.minimized.isEmpty)
+    #expect(world.frame(it).w == 404 && world.frame(bw).w == 600 && world.frame(wy).w == 788)
+}
+
+// Swift only: removing an app from a tiled slot re-tiles the rest with no gap.
+@Test func testSlotTilesRemoveLeavesNoGap() {
+    let (anchors, first, ids) = tiled([.leftTop: ["a", "b", "c"], .leftBottom: ["d"]])
+    var world = first
+    anchors.unanchor("c")
+    world.pass(anchors)
+    #expect(world.frame(ids["a"]!) == Frame(x: 0, y: 25, w: 691, h: 707))
+    #expect(world.frame(ids["b"]!) == Frame(x: 691, y: 25, w: 691, h: 707))
+}
+
+// Swift only: a left-out window the owner brings back from the Dock stays up.
+@Test func testSlotTilesBroughtBackStaysUp() {
+    let anchors = Anchors(
+        choices: Choices(slots: [.leftTop: ["a", "b", "c"], .leftBottom: ["d"]], widths: Widths(left: 10, right: 45)))
+    var world = TestWorld()
+    world.add("a", Frame(x: 2000, y: 200, w: 800, h: 600))
+    world.add("b", Frame(x: 2100, y: 200, w: 800, h: 600))
+    let c = world.add("c", Frame(x: 2200, y: 200, w: 800, h: 600))
+    world.add("d", Frame(x: 2300, y: 200, w: 800, h: 600))
+    world.pass(anchors)
+    #expect(world.minimized.map(\.id) == [c])
+    world.windows.append(world.minimized.removeFirst())
+    world.clock += 1
+    world.pass(anchors)
+    #expect(world.minimized.isEmpty)
 }

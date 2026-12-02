@@ -439,15 +439,23 @@ public struct Move: Equatable, Sendable {
     public var anchor: Edges
     // exitFullScreen asks for the window to leave native fullscreen instead of a frame change.
     public var exitFullScreen: Bool
+    // minimize asks for the window to go to the Dock or taskbar instead of a frame change.
+    public var minimize = false
+    // restore asks for the minimized window to come back at frame without taking focus.
+    public var restore = false
 
     // init builds a move.
-    public init(id: WindowID, frame: Frame, target: Frame? = nil, anchor: Edges = Edges(), exitFullScreen: Bool = false)
-    {
+    public init(
+        id: WindowID, frame: Frame, target: Frame? = nil, anchor: Edges = Edges(), exitFullScreen: Bool = false,
+        minimize: Bool = false, restore: Bool = false
+    ) {
         self.id = id
         self.frame = frame
         self.target = target ?? frame
         self.anchor = anchor
         self.exitFullScreen = exitFullScreen
+        self.minimize = minimize
+        self.restore = restore
     }
 }
 
@@ -536,6 +544,14 @@ public final class Anchors {
     var floors: [WindowID: Floor] = [:]
     // sizesChanged reports whether an app's learned size changed since takeSizesChanged last ran.
     var sizesChanged = false
+    // leftOut holds the anchored apps the last pass found no room for in their slot's tiles.
+    public internal(set) var leftOut: Set<String> = []
+    // sunk holds the windows moorings minimized because their app was left out, by bundle. They are
+    // out of every scene, so only prune by alive forgets them.
+    var sunk: [WindowID: String] = [:]
+    // sankFor holds the left-out apps whose windows were already minimized while they stay left out,
+    // so a window the owner brings back is not sent down again.
+    var sankFor: Set<String> = []
     // dragging reports whether a pass saw the mouse button down since the last pass that acted.
     var dragging = false
     // seenAt records where each free window was left by the last pass that acted.
@@ -866,35 +882,60 @@ public final class Anchors {
         return out
     }
 
-    // tiles returns the frame each of held's apps takes in area, keyed by bundle. The apps share the
-    // area's longer side in tile order, equal but for an app known to keep a larger size, which takes
-    // that size while the others share the rest. When the area cannot give every app minTile points
-    // or its known size, every app takes the whole area, so their windows pile up and take turns.
-    func tiles(_ held: [Pin], _ area: Frame, windows: [WindowInfo]) -> [String: Frame] {
+    // tiles returns the frame each of held's apps takes in area, keyed by bundle, and the apps left
+    // out. Walking held in tile order, an app joins while every joined app still gets minTile points
+    // or its known size along the area's longer side, and its known size across fits the area. The
+    // joined apps share the longer side, equal but for an app known to keep a larger size, which
+    // takes that size while the others share the rest. A lone app takes the whole area even when it
+    // is too big for it.
+    func tiles(_ held: [Pin], _ area: Frame, windows: [WindowInfo]) -> (frames: [String: Frame], out: [String]) {
         let list = held.sorted { $0.tile < $1.tile }.map(\.bundle)
-        guard list.count > 1 else { return Dictionary(uniqueKeysWithValues: list.map { ($0, area) }) }
+        guard list.count > 1 else { return (Dictionary(uniqueKeysWithValues: list.map { ($0, area) }), []) }
         let across = area.w >= area.h
         let total = across ? area.w : area.h
-        let need = list.map { bundle in
-            let kept = windows.filter { $0.bundle == bundle && self.held[$0.id] == bundle }.compactMap { floors[$0.id] }
-            return max(Self.minTile * hostScale, kept.map { across ? $0.w : $0.h }.max() ?? 0)
+        let crossTotal = across ? area.h : area.w
+        var joined: [String] = []
+        var need: [Double] = []
+        var out: [String] = []
+        for bundle in list {
+            let known = knownSize(bundle, windows)
+            let along = max(Self.minTile * hostScale, across ? known.w : known.h)
+            if (across ? known.h : known.w) > crossTotal + Self.tolerance
+                || Self.share(total, need + [along]) == nil
+            {
+                out.append(bundle)
+                continue
+            }
+            joined.append(bundle)
+            need.append(along)
         }
-        guard let sizes = Self.share(total, need) else {
-            return Dictionary(uniqueKeysWithValues: list.map { ($0, area) })
+        if joined.isEmpty {
+            joined = [out.removeFirst()]
         }
-        var out: [String: Frame] = [:]
+        guard joined.count > 1, let sizes = Self.share(total, need) else {
+            return ([joined[0]: area], out)
+        }
+        var frames: [String: Frame] = [:]
         var at = 0.0
-        for (i, bundle) in list.enumerated() {
+        for (i, bundle) in joined.enumerated() {
             let lo = (across ? area.x : area.y) + at.rounded()
             at += sizes[i]
             let hi =
-                i == list.count - 1
+                i == joined.count - 1
                 ? (across ? area.x + area.w : area.y + area.h) : (across ? area.x : area.y) + at.rounded()
-            out[bundle] =
+            frames[bundle] =
                 across
                 ? Frame(x: lo, y: area.y, w: hi - lo, h: area.h) : Frame(x: area.x, y: lo, w: area.w, h: hi - lo)
         }
-        return out
+        return (frames, out)
+    }
+
+    // knownSize returns the largest size bundle's held windows were seen to keep, or its saved size
+    // when none is held yet.
+    func knownSize(_ bundle: String, _ windows: [WindowInfo]) -> Floor {
+        let kept = windows.filter { $0.bundle == bundle && held[$0.id] == bundle }.compactMap { floors[$0.id] }
+        guard !kept.isEmpty else { return choices.appSizes[bundle] ?? Floor(w: 0, h: 0) }
+        return Floor(w: kept.map(\.w).max() ?? 0, h: kept.map(\.h).max() ?? 0)
     }
 
     // share splits total into one size per entry of need, equal but never under an entry's need,
@@ -1056,6 +1097,7 @@ public final class Anchors {
         castOff.formIntersection(alive)
         stashed.formIntersection(alive)
         saved = saved.filter { alive.contains($0.key) }
+        sunk = sunk.filter { alive.contains($0.key) }
         parts = parts.filter { alive.contains($0.key) }
         savedAt = savedAt.filter { alive.contains($0.key) }
     }
@@ -1229,12 +1271,18 @@ public final class Anchors {
         let ch = Geometry.regions(screen, use.left, use.right).channel
         let kept = pins.filter { keepsStrip($0.bundle) }
         var tileAreas: [String: Frame] = [:]
+        leftOut = []
         for key in SlotKey.allCases {
             let inSlot = kept.filter { $0.slot == key }
             guard let first = inSlot.first else { continue }
             let pct = key.side == .left ? use.left : use.right
             let area = Geometry.slot(screen, key.side, rows[first.bundle] ?? nil, pct, topPct: h[key.side])
-            tileAreas.merge(tiles(inSlot, area, windows: scene.windows)) { $1 }
+            let laid = tiles(inSlot, area, windows: scene.windows)
+            tileAreas.merge(laid.frames) { $1 }
+            for bundle in laid.out {
+                tileAreas[bundle] = area
+            }
+            leftOut.formUnion(laid.out)
         }
         let room = Self.room(ch, screen, closed: closedSides(pins))
         let old = lastChannel
@@ -1257,6 +1305,12 @@ public final class Anchors {
                 pendingFill[w.id] = nil
                 castOff.remove(w.id)
                 clamped[w.id] = nil
+                sunk[w.id] = nil
+                if leftOut.contains(pin.bundle), !sankFor.contains(pin.bundle), w.id != scene.focused {
+                    sunk[w.id] = pin.bundle
+                    moves.append(Move(id: w.id, frame: w.frame, minimize: true))
+                    continue
+                }
                 let side = pin.slot.side
                 let row = rows[pin.bundle] ?? nil
                 let pct = side == .left ? use.left : use.right
@@ -1308,6 +1362,11 @@ public final class Anchors {
                     cacheZoom(w, w.frame, free: true)
                 }
             }
+        }
+        sankFor = leftOut
+        for (id, bundle) in sunk.sorted(by: { $0.key < $1.key }) where !seen.contains(id) && !leftOut.contains(bundle) {
+            sunk[id] = nil
+            moves.append(Move(id: id, frame: tileAreas[bundle] ?? ch, restore: true))
         }
         clamped = clamped.filter { seen.contains($0.key) }
         bursts = bursts.filter { seen.contains($0.key) }

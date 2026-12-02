@@ -502,6 +502,15 @@ final class Windows {
         AXUIElementSetAttributeValue(el, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
     }
 
+    // unminimize brings the window with id back from the Dock without activating its app, then
+    // places it at frame.
+    func unminimize(_ id: WindowID, to frame: Frame) {
+        guard let el = elements[id] else { return }
+        Windows.roundTrips += 1
+        AXUIElementSetAttributeValue(el, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        move(id, to: frame)
+    }
+
     // title returns the title of the window with id, nil when the window is gone or its title is empty.
     func title(_ id: WindowID) -> String? {
         elements[id].flatMap { Self.string($0, kAXTitleAttribute) }.flatMap { $0.isEmpty ? nil : $0 }
