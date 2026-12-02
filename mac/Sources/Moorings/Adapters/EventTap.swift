@@ -58,7 +58,7 @@ final class EventTap {
             | (1 << CGEventType.leftMouseDragged.rawValue) | (1 << CGEventType.otherMouseDown.rawValue)
             | (1 << CGEventType.otherMouseUp.rawValue) | (1 << CGEventType.flagsChanged.rawValue)
         let callback: CGEventTapCallBack = { _, type, event, _ in
-            let keep = MainActor.assumeIsolated { EventTap.current?.handle(type, event) ?? true }
+            let keep = MainActor.assumeIsolated { EventTap.current?.timed(type, event) ?? true }
             return keep ? Unmanaged.passUnretained(event) : nil
         }
         guard
@@ -88,13 +88,30 @@ final class EventTap {
         resync(released: true)
     }
 
+    // slowMs is how many milliseconds handling one event may take before it is logged, well inside
+    // the time the system allows a tap before it turns the tap off.
+    static let slowMs = 100.0
+
+    // timed handles one event and logs it when it took longer than slowMs.
+    private func timed(_ type: CGEventType, _ event: CGEvent) -> Bool {
+        let started = DispatchTime.now().uptimeNanoseconds
+        let keep = handle(type, event)
+        let ms = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000
+        if ms > Self.slowMs {
+            logger.notice("the mouse tap took \(Int(ms)) ms on event type \(type.rawValue)")
+        }
+        return keep
+    }
+
     // handle routes one event and returns false to swallow it.
     private func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
         let option = event.flags.contains(.maskAlternate)
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             disabled += 1
-            logger.notice("the mouse tap was turned off by the system (\(self.disabled) times): turning it back on")
+            let why = type == .tapDisabledByTimeout ? "a timeout" : "user input"
+            logger.notice(
+                "the mouse tap was turned off by \(why, privacy: .public) (\(self.disabled) times): turning it back on")
             if let port {
                 CGEvent.tapEnable(tap: port, enable: true)
             }
