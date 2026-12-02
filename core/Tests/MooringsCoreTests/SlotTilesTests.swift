@@ -586,3 +586,33 @@ func passAgain(_ anchors: Anchors, _ world: inout TestWorld) {
     passAgain(anchors, &world)
     #expect(world.minimized.map(\.id) == [ids["c"]!])
 }
+
+// Swift only: a visit ends when the owner focuses a tiled window the visitor sits over, and focus on
+// a tile it does not touch or on a free window leaves it up.
+@Test func testSlotTilesFocusUnderAVisitorPutsItAway() {
+    var (anchors, world, ids) = leftOutWorld()
+    let free = world.add("free", Frame(x: 2400, y: 200, w: 800, h: 600))
+    anchors.activatedApp = "c"
+    world.focused = ids["c"]
+    passAgain(anchors, &world)
+    #expect(world.frame(ids["c"]!) == Frame(x: 0, y: 25, w: 512, h: 707))
+    world.focused = ids["d"]
+    passAgain(anchors, &world)
+    world.focused = free
+    passAgain(anchors, &world)
+    #expect(world.minimized.isEmpty)
+    world.focused = ids["b"]
+    passAgain(anchors, &world)
+    #expect(world.minimized.map(\.id) == [ids["c"]!])
+    #expect(anchors.visiting.isEmpty)
+    passAgain(anchors, &world)
+    #expect(world.minimized.map(\.id) == [ids["c"]!])
+}
+
+// Swift only: windows overlap only when they share visitOverlap points both ways.
+@Test func testSlotTilesOverlapNeedsMoreThanASliver() {
+    let a = Frame(x: 0, y: 0, w: 100, h: 100)
+    #expect(!Anchors.overlaps(a, Frame(x: 60, y: 0, w: 100, h: 100), by: Anchors.visitOverlap))
+    #expect(Anchors.overlaps(a, Frame(x: 52, y: 0, w: 100, h: 100), by: Anchors.visitOverlap))
+    #expect(!Anchors.overlaps(a, Frame(x: 0, y: 60, w: 100, h: 100), by: Anchors.visitOverlap))
+}
