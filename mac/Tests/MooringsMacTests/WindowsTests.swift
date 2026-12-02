@@ -93,6 +93,15 @@ import MooringsCore
     windows.stall(pid, at: now)
     windows.forget(pid)
     #expect(windows.stalls[pid] == nil)
+    #expect(windows.misses[pid] == nil)
+}
+
+// A hung app goes unasked twice as long after each scan it fails, up to maxStallSeconds.
+@MainActor @Test func testStallLengthBacksOff() {
+    #expect(Windows.stallLength(1) == Windows.stallSeconds)
+    #expect(Windows.stallLength(2) == Windows.stallSeconds * 2)
+    #expect(Windows.stallLength(3) == Windows.stallSeconds * 4)
+    #expect(Windows.stallLength(40) == Windows.maxStallSeconds)
 }
 
 // focused asks the window server for a window once, trusts that confirmation for PassPlan.fullSeconds

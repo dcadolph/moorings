@@ -487,6 +487,24 @@ extension Anchors {
         }
         return nil
     }
+
+    // zoomMiss describes a press at p that zoomClick passed on although it landed on a cached green
+    // button or in the top bar of a pinned window, so a press macOS handles instead can be traced. It
+    // is nil for a press anywhere else.
+    public func zoomMiss(_ p: Point, option: Bool, front: [(id: WindowID, frame: Frame)]) -> String? {
+        for (id, c) in zoom.sorted(by: { $0.key < $1.key }) {
+            let bar = Frame(x: c.frame.x, y: c.frame.y, w: c.frame.w, h: Self.zoomBar)
+            let onButton = c.rect.map { Self.inside(p, $0) } ?? false
+            guard onButton || (!c.free && Self.inside(p, bar)) else { continue }
+            let rect = c.rect.map { "\($0)" } ?? "none"
+            return "window \(id) free=\(c.free) onButton=\(onButton) covered=\(Self.covered(id, p, front: front)) "
+                + "paused=\(choices.paused) option=\(option) rect=\(rect) frame=\(c.frame)"
+        }
+        return nil
+    }
+
+    // zoomBar is how many points from a window's top edge count as its title bar for zoomMiss.
+    static let zoomBar = 40.0
 }
 
 // Point is a position in global top-left coordinates.

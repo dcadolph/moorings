@@ -961,3 +961,22 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: [slack], .rightT
     #expect(SharedEdges.resize(uneven, u, delta: 100)[2].w == SharedEdges.minimum)
     #expect(SharedEdges.divider(at: Point(x: 2000, y: 100), frames: grid) == nil)
 }
+
+// Swift only: a press on a pinned window's green button that something in front covers is passed on
+// and described, and a press away from every green button and top bar is not.
+@Test func testLiftZoomMissDescribesACoveredPress() {
+    let (anchors, world, ids) = tiled([.rightTop: ["a"], .rightBottom: ["b"]])
+    let a = ids["a"]!
+    let f = world.frame(a)
+    anchors.zoom[a]?.rect = Frame(x: f.x + 60, y: f.y + 10, w: 16, h: 16)
+    let p = Point(x: f.x + 68, y: f.y + 18)
+    let cover = (id: WindowID(9_999), frame: Frame(x: f.x, y: f.y, w: 200, h: 200))
+    // Test 0: A window in front holds the press, so it is passed on and the reason named.
+    #expect(anchors.zoomClick(p, option: false, front: [cover, (a, f)]) == nil)
+    let miss = anchors.zoomMiss(p, option: false, front: [cover, (a, f)])
+    #expect(miss?.contains("window \(a) free=false onButton=true covered=true") == true)
+    // Test 1: Uncovered, the press lifts and nothing is a miss for zoomClick to explain.
+    #expect(anchors.zoomClick(p, option: false, front: [(a, f)]) == .lift(a))
+    // Test 2: A press in the middle of the window is no green press.
+    #expect(anchors.zoomMiss(Point(x: f.x + 400, y: f.y + 400), option: false, front: [(a, f)]) == nil)
+}
