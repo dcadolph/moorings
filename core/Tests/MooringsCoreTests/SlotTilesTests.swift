@@ -616,3 +616,71 @@ func passAgain(_ anchors: Anchors, _ world: inout TestWorld) {
     #expect(Anchors.overlaps(a, Frame(x: 52, y: 0, w: 100, h: 100), by: Anchors.visitOverlap))
     #expect(!Anchors.overlaps(a, Frame(x: 0, y: 60, w: 100, h: 100), by: Anchors.visitOverlap))
 }
+
+// Swift only: dragging a visitor sets its spot without releasing it, a tile it no longer covers can
+// take focus without sending it down, and the spot is forgotten when the app is unanchored.
+@Test func testSlotTilesDragSetsTheSpot() {
+    var (anchors, world, ids) = leftOutWorld()
+    let c = ids["c"]!
+    anchors.activatedApp = "c"
+    world.focused = c
+    passAgain(anchors, &world)
+    world.clock += 3
+    world.pass(anchors)
+    let spot = Frame(x: 2000, y: 200, w: 512, h: 707)
+    world.mouseHeld = true
+    world.pass(anchors)
+    world.set(c, spot)
+    world.mouseHeld = false
+    world.clock += 3
+    world.pass(anchors)
+    #expect(anchors.choices.spots["c"] == spot)
+    #expect(!anchors.released.contains(c))
+    #expect(anchors.takeSizesChanged())
+    world.focused = ids["a"]
+    passAgain(anchors, &world)
+    #expect(world.minimized.isEmpty)
+    #expect(world.frame(c) == spot)
+    anchors.choices.slots[.leftTop] = ["a", "b"]
+    passAgain(anchors, &world)
+    #expect(anchors.choices.spots.isEmpty)
+}
+
+// Swift only: a visitor moved with the mouse up is put back where Moorings had it, and sets no spot.
+@Test func testSlotTilesMoveWithoutTheMouseIsPutBack() {
+    var (anchors, world, ids) = leftOutWorld()
+    let c = ids["c"]!
+    anchors.activatedApp = "c"
+    world.focused = c
+    passAgain(anchors, &world)
+    world.clock += 3
+    world.pass(anchors)
+    world.set(c, Frame(x: 2000, y: 200, w: 512, h: 707))
+    world.clock += 3
+    world.pass(anchors)
+    #expect(anchors.choices.spots.isEmpty)
+    #expect(!anchors.released.contains(c))
+    #expect(world.frame(c) == Frame(x: 0, y: 25, w: 512, h: 707))
+}
+
+// Swift only: a visit opens at its saved spot, a spot off the screen is ignored for the slot corner,
+// room returning puts the app in its tile over its spot, and re-moor forgets every spot.
+@Test func testSlotTilesVisitOpensAtItsSpot() {
+    var (anchors, world, ids) = leftOutWorld()
+    let c = ids["c"]!
+    let spot = Frame(x: 2000, y: 200, w: 512, h: 707)
+    anchors.choices.spots["c"] = Frame(x: 9000, y: 200, w: 512, h: 707)
+    anchors.activatedApp = "c"
+    passAgain(anchors, &world)
+    passAgain(anchors, &world)
+    #expect(world.frame(c) == Frame(x: 0, y: 25, w: 512, h: 707))
+    anchors.choices.spots["c"] = spot
+    passAgain(anchors, &world)
+    #expect(world.frame(c) == spot)
+    anchors.choices.slots[.leftTop] = ["a", "c"]
+    passAgain(anchors, &world)
+    #expect(world.frame(c) != spot)
+    #expect(anchors.leftOut.isEmpty)
+    anchors.remoorNow()
+    #expect(anchors.choices.spots.isEmpty)
+}

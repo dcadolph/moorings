@@ -142,6 +142,9 @@ public struct Choices: Equatable, Sendable, Codable {
     // covers lists the anchored apps the owner set to cover their whole slot, over the slot's tiles,
     // until another app of the slot comes to the front.
     public var covers: [String] = []
+    // spots holds, by bundle, where the owner last dragged a left-out app he brought back, so its next
+    // visit opens there.
+    public var spots: [String: Frame] = [:]
 
     // init builds a set of choices.
     public init(
@@ -162,7 +165,7 @@ public struct Choices: Equatable, Sendable, Codable {
             sizes, gapPx
         case ignores, snap, workspaces, checkUpdates, installUpdates, mouseButtons, behavior, snapping, stacking
         case chains, menu, appRules, buttonClicks, profiles, activeProfile, overlay, tiling, slotStacks
-        case channelCycle, appSizes, appMaxes, covers
+        case channelCycle, appSizes, appMaxes, covers, spots
     }
 
     // init decodes saved choices, skipping unknown slots and keeping what else is readable.
@@ -202,6 +205,7 @@ public struct Choices: Equatable, Sendable, Codable {
         appSizes = (try? c.decodeIfPresent([String: Floor].self, forKey: .appSizes)) ?? [:]
         appMaxes = (try? c.decodeIfPresent([String: Floor].self, forKey: .appMaxes)) ?? [:]
         covers = (try? c.decodeIfPresent([String].self, forKey: .covers)) ?? []
+        spots = (try? c.decodeIfPresent([String: Frame].self, forKey: .spots)) ?? [:]
     }
 
     // encode writes the choices with slots keyed by slot name.
@@ -245,6 +249,9 @@ public struct Choices: Equatable, Sendable, Codable {
         }
         if !covers.isEmpty {
             try c.encode(covers, forKey: .covers)
+        }
+        if !spots.isEmpty {
+            try c.encode(spots, forKey: .spots)
         }
     }
 
@@ -556,7 +563,8 @@ public final class Anchors {
     public var history = History()
     // floors records the smallest size each window was seen to keep.
     var floors: [WindowID: Floor] = [:]
-    // sizesChanged reports whether an app's learned size changed since takeSizesChanged last ran.
+    // sizesChanged reports whether an app's learned size or a visit spot changed since takeSizesChanged
+    // last ran.
     var sizesChanged = false
     // shortfall keeps, by window, the frame a window was last asked for and what it took when it fell
     // short, so a largest size is learned only when the same shortfall shows twice.
@@ -798,13 +806,14 @@ public final class Anchors {
         pins().map(\.bundle).filter { openedAt[$0] != nil }
     }
 
-    // remoorNow forgets the windows on hold, the learned sizes, the releases and the lifts, so the
-    // next pass places everything again. keepAppSizes keeps what each app was seen to keep, for a
-    // display change rather than the owner asking.
+    // remoorNow forgets the windows on hold, the learned sizes, the visit spots, the releases and the
+    // lifts, so the next pass places everything again. keepAppSizes keeps what each app was seen to
+    // keep and where the owner left each visitor, for a display change rather than the owner asking.
     public func remoorNow(keepAppSizes: Bool = false) {
-        if !keepAppSizes && !(choices.appSizes.isEmpty && choices.appMaxes.isEmpty) {
+        if !keepAppSizes && !(choices.appSizes.isEmpty && choices.appMaxes.isEmpty && choices.spots.isEmpty) {
             choices.appSizes = [:]
             choices.appMaxes = [:]
+            choices.spots = [:]
             sizesChanged = true
         }
         bursts = [:]
@@ -1025,6 +1034,28 @@ public final class Anchors {
         return visiting.filter { app in
             scene.windows.contains { $0.bundle == app && Self.overlaps($0.frame, focused.frame, by: Self.visitOverlap) }
         }
+    }
+
+    // visitTarget returns where visiting window w of bundle belongs: the spot the owner last dragged
+    // the app to, while that lies on screen, or else target. A move after the mouse was down makes
+    // w's frame the new spot, and a move he did not make is put back rather than read as a release.
+    func visitTarget(
+        _ w: WindowInfo, _ bundle: String, _ target: Frame, _ anchor: Edges, _ screen: Frame, dropped: Bool
+    ) -> Frame {
+        if let last = placed[w.id], now - last.t > Self.releaseGrace,
+            !Actions.near(w.frame, last.at, tolerance: Self.tolerance),
+            !Actions.near(w.frame, fit(w.id, last.target, anchor), tolerance: Self.tolerance)
+        {
+            if dropped {
+                choices.spots[bundle] = w.frame
+                sizesChanged = true
+                placed[w.id] = PinPlacement(target: w.frame, at: w.frame, t: now)
+            } else {
+                placed[w.id]?.at = w.frame
+            }
+        }
+        guard let spot = choices.spots[bundle], Self.within(spot, screen) else { return target }
+        return spot
     }
 
     // overlaps reports whether a and b share at least by points across and by points down.
@@ -1468,13 +1499,16 @@ public final class Anchors {
                 let pct = side == .left ? use.left : use.right
                 let area = tileAreas[pin.bundle] ?? Geometry.slot(screen, side, row, pct, topPct: h[side])
                 holdAreas[w.id] = area
-                let target =
+                var target =
                     lifted.contains(w.id)
                     ? Geometry.lift(screen, side, use.left, use.right)
                     : parts[w.id].map { $0.frame(in: area) } ?? area
+                let anchor = Edges(right: side == .right, bottom: row == .bottom)
+                if leftOut.contains(pin.bundle), !lifted.contains(w.id) {
+                    target = visitTarget(w, pin.bundle, target, anchor, screen, dropped: dropped)
+                }
                 let bound =
                     holders[pin.bundle] == w.id && w.onHost ? Geometry.lift(screen, side, use.left, use.right) : nil
-                let anchor = Edges(right: side == .right, bottom: row == .bottom)
                 if let move = moorPin(w, target, anchor, bound: bound) {
                     moves.append(move)
                 } else if visiting.contains(pin.bundle), !leftOut.contains(pin.bundle), !released.contains(w.id) {
@@ -1522,6 +1556,10 @@ public final class Anchors {
             }
         }
         let anchored = Set(all.map(\.bundle))
+        if choices.spots.keys.contains(where: { !anchored.contains($0) }) {
+            choices.spots = choices.spots.filter { anchored.contains($0.key) }
+            sizesChanged = true
+        }
         visiting = visiting.filter { bundle in
             anchored.contains(bundle) && !landed.contains(bundle)
                 && (scene.windows.contains { $0.bundle == bundle } || sunk.values.contains(bundle))
