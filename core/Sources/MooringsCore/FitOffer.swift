@@ -1,0 +1,180 @@
+import Foundation
+
+// FitChoice is one way to place an app that does not fit the slot it was anchored to.
+public enum FitChoice: Equatable, Sendable {
+    // move anchors the app to another slot, where it gets frame.
+    case move(SlotKey, frame: Frame)
+    // replace takes out the named app and gives its place to the new one, with the width or height
+    // each app of the slot then gets, in tile order.
+    case replace(String, sizes: [(bundle: String, size: Double)])
+    // cover anchors the app to the slot as a cover over the slot's tiles, hanging overhang points
+    // past the slot when it is taller or wider.
+    case cover(overhang: Double)
+
+    // == compares two choices by kind and value.
+    public static func == (a: FitChoice, b: FitChoice) -> Bool {
+        switch (a, b) {
+        case let (.move(k1, f1), .move(k2, f2)): k1 == k2 && f1 == f2
+        case let (.replace(x1, s1), .replace(x2, s2)):
+            x1 == x2 && s1.map(\.bundle) == s2.map(\.bundle) && s1.map(\.size) == s2.map(\.size)
+        case let (.cover(o1), .cover(o2)): o1 == o2
+        default: false
+        }
+    }
+}
+
+// FitOffer is what the owner is asked when an app does not fit the slot it was anchored to: the
+// app's known size, the room the slot has left, and the choices that work, the preferred one first.
+public struct FitOffer: Equatable, Sendable {
+    // bundle is the app being anchored.
+    public var bundle: String
+    // slot is the slot it was anchored to.
+    public var slot: SlotKey
+    // need is the smallest size the app was seen to keep.
+    public var need: Floor
+    // room is the width and height the slot has left beside its other apps.
+    public var room: Floor
+    // others lists the slot's other apps in tile order.
+    public var others: [String]
+    // choices lists what the owner may do, each one known to fit.
+    public var choices: [FitChoice]
+    // preferred is the index in choices picked when the owner presses Return.
+    public var preferred: Int
+
+    // headline says what does not fit, with the sizes, naming apps with name.
+    public func headline(_ name: (String) -> String) -> String {
+        let beside = others.isEmpty ? "" : " beside " + Self.list(others.map(name))
+        return "\(name(bundle)) needs \(Int(need.w)) x \(Int(need.h)). \(slot.title) has \(Int(room.w)) x "
+            + "\(Int(room.h))\(beside)."
+    }
+
+    // title says what choice does, with the sizes, naming apps with name.
+    public func title(_ choice: FitChoice, _ name: (String) -> String) -> String {
+        switch choice {
+        case let .move(key, frame):
+            return "Move to \(key.title.lowercased()), \(Int(frame.w)) x \(Int(frame.h))"
+        case let .replace(out, sizes):
+            return "Replace \(name(out)): " + sizes.map { "\(name($0.bundle)) \(Int($0.size))" }.joined(separator: ", ")
+        case let .cover(overhang):
+            let hang = overhang > 0 ? ", hanging \(Int(overhang)) points past it" : ""
+            return "Cover \(slot.title.lowercased())\(hang). Minimize it to see the apps behind"
+        }
+    }
+
+    // list joins names with commas and "and".
+    static func list(_ names: [String]) -> String {
+        guard names.count > 1 else { return names.first ?? "" }
+        return names.dropLast().joined(separator: ", ") + " and " + names.last!
+    }
+}
+
+// Anchors gains the fit offer: what to ask when an app does not fit the slot it is anchored to.
+extension Anchors {
+    // offer returns what to ask when bundle, anchored to key, does not fit beside the slot's apps on
+    // screen, or nil when it fits or its size is not known yet. windows are the windows on screen.
+    public func offer(_ bundle: String, into key: SlotKey, screen: Frame, windows: [WindowInfo]) -> FitOffer? {
+        guard let need = choices.appSizes[bundle] else { return nil }
+        var slots = assignments()
+        for k in SlotKey.allCases {
+            slots[k] = slots[k]?.filter { $0 != bundle }
+        }
+        let others = (slots[key] ?? []).filter { !isCover($0) }
+        var with = slots
+        with[key, default: []].append(bundle)
+        if fits(bundle, key, with, screen, windows) != nil {
+            return nil
+        }
+        var list: [FitChoice] = []
+        for k in SlotKey.allCases where k != key && (slots[k] ?? []).count < SlotKey.capacity {
+            var moved = slots
+            moved[k, default: []].append(bundle)
+            if let frame = fits(bundle, k, moved, screen, windows) {
+                list.append(.move(k, frame: frame))
+            }
+        }
+        for out in others {
+            var swapped = slots
+            swapped[key] = (slots[key] ?? []).map { $0 == out ? bundle : $0 }
+            if fits(bundle, key, swapped, screen, windows) != nil {
+                let area = slotArea(key, swapped, screen)
+                let across = area.w >= area.h
+                let laid = tiles(pins(key, swapped[key] ?? []), area, windows: windows).frames
+                let sizes = (swapped[key] ?? []).filter { !isCover($0) }.compactMap { b in
+                    laid[b].map { (bundle: b, size: across ? $0.w : $0.h) }
+                }
+                list.append(.replace(out, sizes: sizes))
+            }
+        }
+        let area = slotArea(key, with, screen)
+        let overhang = max(0, need.h - area.h, need.w - area.w)
+        if (slots[key] ?? []).count < SlotKey.capacity {
+            list.append(.cover(overhang: overhang))
+        }
+        guard !list.isEmpty else { return nil }
+        let cover = list.firstIndex { if case .cover = $0 { true } else { false } }
+        let move = list.firstIndex { if case .move = $0 { true } else { false } }
+        let preferred = overhang > 0 ? (move ?? cover ?? 0) : (cover ?? move ?? 0)
+        let across = area.w >= area.h
+        let used = othersNeed(others, windows, across: across)
+        let room = across ? Floor(w: max(0, area.w - used), h: area.h) : Floor(w: area.w, h: max(0, area.h - used))
+        return FitOffer(
+            bundle: bundle, slot: key, need: need, room: room, others: others, choices: list, preferred: preferred)
+    }
+
+    // resolve carries out choice for offer and reports whether the choices changed.
+    @discardableResult
+    public func resolve(_ choice: FitChoice, _ offer: FitOffer) -> Bool {
+        switch choice {
+        case let .move(key, _):
+            return add(key, offer.bundle)
+        case let .replace(out, _):
+            guard let i = apps(offer.slot).firstIndex(of: out) else { return false }
+            unanchor(offer.bundle)
+            var list = apps(offer.slot)
+            list[i] = offer.bundle
+            unanchor(out)
+            choices.slots[offer.slot] = list
+            return true
+        case .cover:
+            guard add(offer.slot, offer.bundle) else { return false }
+            if !isCover(offer.bundle) {
+                choices.covers.append(offer.bundle)
+            }
+            return true
+        }
+    }
+
+    // fits returns the frame bundle gets in key when the slots are laid out as slots, or nil when it
+    // or any app of the slot is left out.
+    func fits(_ bundle: String, _ key: SlotKey, _ slots: [SlotKey: [String]], _ screen: Frame, _ windows: [WindowInfo])
+        -> Frame?
+    {
+        let list = (slots[key] ?? []).filter { !isCover($0) }
+        let area = slotArea(key, slots, screen)
+        let laid = tiles(pins(key, list), area, windows: windows)
+        guard laid.out.isEmpty, let frame = laid.frames[bundle] else { return nil }
+        let need = knownSize(bundle, windows)
+        return need.w <= frame.w + Self.tolerance && need.h <= frame.h + Self.tolerance ? frame : nil
+    }
+
+    // slotArea returns the area of key on screen when the slots are laid out as slots: the whole side
+    // when no other slot of the side holds an app, at the side's chosen width when it is empty now.
+    func slotArea(_ key: SlotKey, _ slots: [SlotKey: [String]], _ screen: Frame) -> Frame {
+        let shared = SlotKey.allCases.contains { $0 != key && $0.side == key.side && !(slots[$0] ?? []).isEmpty }
+        let use = inUse(screen)
+        let host = hostWidths()
+        let pct = key.side == .left ? (use.left > 0 ? use.left : host.left) : (use.right > 0 ? use.right : host.right)
+        return Geometry.slot(screen, key.side, shared ? key.row : nil, pct, topPct: heights[key.side])
+    }
+
+    // pins returns the pins of bundles in key in tile order.
+    func pins(_ key: SlotKey, _ bundles: [String]) -> [Pin] {
+        bundles.enumerated().map { Pin(bundle: $1, slot: key, tile: $0) }
+    }
+
+    // othersNeed returns the room the apps in others take along the slot's longer side.
+    func othersNeed(_ others: [String], _ windows: [WindowInfo], across: Bool) -> Double {
+        others.map { max(Self.minTile * hostScale, across ? knownSize($0, windows).w : knownSize($0, windows).h) }
+            .reduce(0, +)
+    }
+}
