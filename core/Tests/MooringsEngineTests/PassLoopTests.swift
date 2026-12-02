@@ -164,6 +164,9 @@ final class PassRig {
 @Test func testPassReleasedBody() {
     #expect(PassLoop.releasedBody(key: "K", greenButton: true) == "Click its green button to put it back,\nor press K.")
     #expect(PassLoop.releasedBody(key: nil, greenButton: true) == "Click its green button to put it back.")
+    #expect(
+        PassLoop.putAwayBody(name: "Wyze", by: "Claude", switcher: "Command-Tab")
+            == "Command-Tab brings Wyze back. Drag it off Claude to keep it up.")
     #expect(PassLoop.releasedBody(key: "K", greenButton: false) == "Press K on it to put it back.")
     #expect(PassLoop.releasedBody(key: nil, greenButton: false) == "Moorings leaves it where you put it.")
 }

@@ -9,6 +9,8 @@ enum Command: Equatable {
     case slot(SlotKey, String)
     case shift(String, Int)
     case cover(String)
+    case show(String)
+    case clearSpot(String)
     case widths(Widths)
     case action(String)
     case tidy(Int)
@@ -118,7 +120,8 @@ final class Tray {
     // bottom. It is pure so the menu and update probes can print it.
     static func menu(
         choices: Choices, running: [String], atLogin: Bool, isUltrawide: Bool, update: ReleaseInfo? = nil,
-        stashed: Bool = false, canUndo: Bool = false, displays: String = "", stacked: Set<SlotKey> = []
+        stashed: Bool = false, canUndo: Bool = false, displays: String = "", stacked: Set<SlotKey> = [],
+        down: Set<String> = []
     ) -> [MenuItem] {
         let apps = Array(Set(running)).sorted { appName($0).lowercased() < appName($1).lowercased() }
         var slots: [MenuItem] = []
@@ -136,6 +139,16 @@ final class Tray {
                     MenuItem(
                         title: appName(bundle), checked: held, enabled: held || !full,
                         command: .slot(key, bundle)))
+            }
+            let back = current.filter { down.contains($0) }.map {
+                MenuItem(title: "Show \(appName($0))", command: .show($0))
+            }
+            let corner = current.filter { choices.spots[$0] != nil }.map {
+                MenuItem(title: "Put \(appName($0)) back in its corner", command: .clearSpot($0))
+            }
+            if !back.isEmpty || !corner.isEmpty {
+                items.append(.separator)
+                items += back + corner
             }
             if current.count > 1 {
                 items.append(.separator)
@@ -520,7 +533,8 @@ final class Tray {
             choices: app.engine.anchors.choices, running: running, atLogin: LoginItem.enabled,
             isUltrawide: screens.isUltrawide, update: update?.found, stashed: !app.engine.stasher.entries.isEmpty,
             canUndo: app.engine.anchors.canUndo, displays: app.screens.displaySetKey(screens),
-            stacked: app.engine.anchors.stacked)
+            stacked: app.engine.anchors.stacked,
+            down: Set(app.engine.anchors.leftOut.filter { app.engine.anchors.isDown($0) }))
         commands = []
         guard let menu = build(items) else { return }
         defer { _ = DestroyMenu(menu) }
@@ -587,6 +601,11 @@ final class Tray {
             anchors.shift(bundle, by: steps)
         case .cover(let bundle):
             anchors.toggleCover(bundle)
+        case .show(let bundle):
+            app.engine.activated(bundle)
+            return
+        case .clearSpot(let bundle):
+            anchors.clearSpot(bundle)
         case .widths(let w):
             anchors.setWidths(w)
         case .action(let name):
