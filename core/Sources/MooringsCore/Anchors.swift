@@ -568,9 +568,10 @@ public final class Anchors {
     // sunk holds the windows moorings minimized because their app was left out, by bundle. They are
     // out of every scene, so only prune by alive forgets them.
     var sunk: [WindowID: String] = [:]
-    // sankFor holds the left-out apps whose windows were already minimized while they stay left out,
-    // so a window the owner brings back is not sent down again.
-    var sankFor: Set<String> = []
+    // visiting holds the left-out apps the owner brought back up. A left-out app is in the Dock
+    // unless it visits. A visit ends when he focuses a window it sits on, when its window lands in
+    // a tile of its own, or when the app has no window left or is unanchored.
+    public internal(set) var visiting: Set<String> = []
     // sinking holds, by window, when Moorings last minimized it, so the window shrinking into the
     // Dock is never read as the owner moving it.
     var sinking: [WindowID: Double] = [:]
@@ -1380,7 +1381,11 @@ public final class Anchors {
         var moves: [Move] = []
         var seen: Set<WindowID> = []
         let front = activatedApp ?? scene.focused.flatMap { id in scene.windows.first { $0.id == id }?.bundle }
+        if let app = activatedApp, leftOut.contains(app), sunk.values.contains(app) {
+            visiting.insert(app)
+        }
         activatedApp = nil
+        var landed: Set<String> = []
         let lowering = coversToLower(front, pins)
         if let front, front != lastFront, isCover(front) {
             coverDown.remove(front)
@@ -1391,6 +1396,11 @@ public final class Anchors {
             if let pin = pin(w.bundle, in: pins), pinsWindow(pin, w) {
                 if let t = sinking[w.id], now - t < Self.sinkSeconds {
                     continue
+                }
+                // A window Moorings sank that shows again without Moorings asking was brought back by
+                // the owner, so its app visits.
+                if sunk[w.id] != nil, rising[w.id] == nil, leftOut.contains(pin.bundle) {
+                    visiting.insert(pin.bundle)
                 }
                 sunk[w.id] = nil
                 rising[w.id] = nil
@@ -1407,7 +1417,10 @@ public final class Anchors {
                 pendingFill[w.id] = nil
                 castOff.remove(w.id)
                 clamped[w.id] = nil
-                if leftOut.contains(pin.bundle), !sankFor.contains(pin.bundle), w.id != scene.focused {
+                if leftOut.contains(pin.bundle), !visiting.contains(pin.bundle), front == pin.bundle {
+                    visiting.insert(pin.bundle)
+                }
+                if leftOut.contains(pin.bundle), !visiting.contains(pin.bundle) {
                     sunk[w.id] = pin.bundle
                     sinking[w.id] = now
                     moves.append(Move(id: w.id, frame: w.frame, minimize: true))
@@ -1438,6 +1451,8 @@ public final class Anchors {
                 let anchor = Edges(right: side == .right, bottom: row == .bottom)
                 if let move = moorPin(w, target, anchor, bound: bound) {
                     moves.append(move)
+                } else if visiting.contains(pin.bundle), !leftOut.contains(pin.bundle), !released.contains(w.id) {
+                    landed.insert(pin.bundle)
                 }
             } else if w.onHost, !w.isFilePanel {
                 // A window no pin holds has no slot place to keep, so a later hold starts fresh
@@ -1480,9 +1495,15 @@ public final class Anchors {
                 }
             }
         }
-        sankFor = leftOut
+        let anchored = Set(all.map(\.bundle))
+        visiting = visiting.filter { bundle in
+            anchored.contains(bundle) && !landed.contains(bundle)
+                && (scene.windows.contains { $0.bundle == bundle } || sunk.values.contains(bundle))
+        }
         for (id, bundle) in sunk.sorted(by: { $0.key < $1.key })
-        where !seen.contains(id) && !leftOut.contains(bundle) && !coverDown.contains(bundle) {
+        where !seen.contains(id) && (!leftOut.contains(bundle) || visiting.contains(bundle))
+            && !coverDown.contains(bundle)
+        {
             if let asked = rising[id], now - asked < Self.sinkSeconds {
                 continue
             }

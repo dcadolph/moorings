@@ -470,3 +470,119 @@ func stubbornPass(
     world.pass(anchors)
     #expect(world.minimized.isEmpty)
 }
+
+// leftOutWorld returns Anchors with apps a, b, and c in a narrow left top slot and d below it, and a
+// world where c was left out and sent to the Dock by the first pass. The clock moves two seconds
+// before each later pass, past sinkSeconds.
+func leftOutWorld() -> (Anchors, TestWorld, [String: WindowID]) {
+    let anchors = Anchors(
+        choices: Choices(slots: [.leftTop: ["a", "b", "c"], .leftBottom: ["d"]], widths: Widths(left: 10, right: 45)))
+    var world = TestWorld()
+    var ids: [String: WindowID] = [:]
+    for bundle in ["a", "b", "c", "d"] {
+        ids[bundle] = world.add(bundle, Frame(x: 2000, y: 200, w: 800, h: 600))
+    }
+    world.focused = ids["a"]
+    world.pass(anchors)
+    return (anchors, world, ids)
+}
+
+// passAgain moves the clock past sinkSeconds and runs one pass.
+func passAgain(_ anchors: Anchors, _ world: inout TestWorld) {
+    world.clock += 2
+    world.pass(anchors)
+}
+
+// Swift only: Command-Tab to a left-out app in the Dock brings it back as a visit, and it stays up
+// while the owner works elsewhere.
+@Test func testSlotTilesActivationStartsAVisit() {
+    var (anchors, world, ids) = leftOutWorld()
+    #expect(world.minimized.map(\.id) == [ids["c"]!])
+    anchors.activatedApp = "c"
+    passAgain(anchors, &world)
+    #expect(world.minimized.isEmpty)
+    #expect(anchors.visiting == ["c"])
+    world.focused = ids["d"]
+    for _ in 0..<3 {
+        passAgain(anchors, &world)
+    }
+    #expect(world.minimized.isEmpty)
+}
+
+// Swift only: when the owner brings back one window of a left-out app, its other windows Moorings
+// sank come back with it.
+@Test func testSlotTilesVisitBringsEveryWindow() {
+    var (anchors, world, ids) = leftOutWorld()
+    let c2 = WindowID(60)
+    world.windows.append(
+        WindowInfo(id: c2, bundle: "c", frame: Frame(x: 2400, y: 200, w: 800, h: 600), onHost: true, isMain: true))
+    passAgain(anchors, &world)
+    #expect(Set(world.minimized.map(\.id)) == [ids["c"]!, c2])
+    let back = world.minimized.firstIndex { $0.id == ids["c"]! }!
+    world.windows.append(world.minimized.remove(at: back))
+    passAgain(anchors, &world)
+    #expect(anchors.visiting == ["c"])
+    #expect(world.minimized.isEmpty)
+}
+
+// Swift only: a visit ends when the app quits. Relaunched behind another app it goes to the Dock,
+// and relaunched in front it visits.
+@Test func testSlotTilesVisitEndsOnQuit() {
+    var (anchors, world, _) = leftOutWorld()
+    anchors.activatedApp = "c"
+    passAgain(anchors, &world)
+    #expect(anchors.visiting == ["c"])
+    passAgain(anchors, &world)
+    world.windows.removeAll { $0.bundle == "c" }
+    passAgain(anchors, &world)
+    #expect(anchors.visiting.isEmpty)
+    let behind = WindowID(40)
+    world.windows.append(
+        WindowInfo(id: behind, bundle: "c", frame: Frame(x: 2400, y: 200, w: 800, h: 600), onHost: true, isMain: true))
+    passAgain(anchors, &world)
+    #expect(world.minimized.map(\.id) == [behind])
+    world.minimized.removeAll()
+    anchors.prune(alive: Set(world.windows.map(\.id)))
+    let front = WindowID(50)
+    world.windows.append(
+        WindowInfo(id: front, bundle: "c", frame: Frame(x: 2400, y: 200, w: 800, h: 600), onHost: true, isMain: true))
+    world.focused = front
+    passAgain(anchors, &world)
+    #expect(world.minimized.isEmpty)
+    #expect(anchors.visiting == ["c"])
+}
+
+// Swift only: when room returns, Moorings brings the app back from the Dock without starting a visit,
+// so when room runs out again it goes back down.
+@Test func testSlotTilesFitReturnStartsNoVisit() {
+    var (anchors, world, ids) = leftOutWorld()
+    anchors.choices.slots[.leftTop] = ["a", "c"]
+    passAgain(anchors, &world)
+    passAgain(anchors, &world)
+    #expect(world.minimized.isEmpty)
+    #expect(anchors.visiting.isEmpty)
+    anchors.choices.slots[.leftTop] = ["a", "b", "c"]
+    passAgain(anchors, &world)
+    #expect(world.minimized.map(\.id) == [ids["c"]!])
+}
+
+// Swift only: a visit outlives a single pass of room that never lets the window land, and ends once
+// the window lands in its tile, so room running out later sends it down.
+@Test func testSlotTilesVisitEndsWhenItLands() {
+    var (anchors, world, ids) = leftOutWorld()
+    anchors.activatedApp = "c"
+    passAgain(anchors, &world)
+    anchors.choices.slots[.leftTop] = ["a", "c"]
+    passAgain(anchors, &world)
+    anchors.choices.slots[.leftTop] = ["a", "b", "c"]
+    passAgain(anchors, &world)
+    #expect(world.minimized.isEmpty)
+    #expect(anchors.visiting == ["c"])
+    anchors.choices.slots[.leftTop] = ["a", "c"]
+    passAgain(anchors, &world)
+    passAgain(anchors, &world)
+    #expect(anchors.visiting.isEmpty)
+    anchors.choices.slots[.leftTop] = ["a", "b", "c"]
+    passAgain(anchors, &world)
+    #expect(world.minimized.map(\.id) == [ids["c"]!])
+}
