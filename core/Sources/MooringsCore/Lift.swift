@@ -180,8 +180,8 @@ extension Anchors {
         sizesChanged = true
     }
 
-    // takeSizesChanged reports whether an app's learned size changed since it last ran, and clears
-    // the mark, so the caller saves the choices once per change.
+    // takeSizesChanged reports whether an app's learned size or a visit spot changed since it last
+    // ran, and clears the mark, so the caller saves the choices once per change.
     public func takeSizesChanged() -> Bool {
         defer { sizesChanged = false }
         return sizesChanged
