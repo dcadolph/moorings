@@ -9,7 +9,7 @@ enum FitDialog {
     // owner cancels. Nothing has moved until done runs.
     static func ask(_ offer: FitOffer, name: @escaping (String) -> String, done: @escaping (FitChoice?) -> Void) {
         let alert = NSAlert()
-        alert.messageText = "\(name(offer.bundle)) does not fit \(offer.slot.title.lowercased())"
+        alert.messageText = offer.question(name)
         alert.informativeText = offer.headline(name)
         alert.addButton(withTitle: "Anchor")
         alert.addButton(withTitle: "Cancel")

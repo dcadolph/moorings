@@ -41,12 +41,29 @@ public struct FitOffer: Equatable, Sendable {
     public var choices: [FitChoice]
     // preferred is the index in choices picked when the owner presses Return.
     public var preferred: Int
+    // crowds lists the apps of the same side the new row would leave no room, empty when the app
+    // itself does not fit.
+    public var crowds: [String] = []
+
+    // question says what is wrong in a few words, naming apps with name.
+    public func question(_ name: (String) -> String) -> String {
+        crowds.isEmpty
+            ? "\(name(bundle)) does not fit \(slot.title.lowercased())"
+            : "\(name(bundle)) would leave \(Self.list(crowds.map(name))) no room"
+    }
 
     // headline says what does not fit, with the sizes, naming apps with name.
     public func headline(_ name: (String) -> String) -> String {
+        if !crowds.isEmpty {
+            let them = crowds.count == 1 ? "it" : "them"
+            return "Anchoring \(name(bundle)) to \(slot.title.lowercased()) splits the side into two rows, and "
+                + "\(Self.list(crowds.map(name))) would be minimized, since the smaller row is too small for \(them)."
+        }
         let beside = others.isEmpty ? "" : " beside " + Self.list(others.map(name))
-        return "\(name(bundle)) needs \(Int(need.w)) x \(Int(need.h)). \(slot.title) has \(Int(room.w)) x "
-            + "\(Int(room.h))\(beside)."
+        let size =
+            need.w > 0 && need.h > 0
+            ? "\(Int(need.w)) x \(Int(need.h))" : need.h > 0 ? "\(Int(need.h)) tall" : "\(Int(need.w)) wide"
+        return "\(name(bundle)) needs \(size). \(slot.title) has \(Int(room.w)) x \(Int(room.h))\(beside)."
     }
 
     // title says what choice does, with the sizes, naming apps with name.
@@ -75,9 +92,10 @@ public struct FitOffer: Equatable, Sendable {
 // Anchors gains the fit offer: what to ask when an app does not fit the slot it is anchored to.
 extension Anchors {
     // offer returns what to ask when bundle, anchored to key, does not fit beside the slot's apps on
-    // screen, or nil when it fits or its size is not known yet. windows are the windows on screen.
+    // screen or leaves an app of the same side no room, or nil when it fits. An app of unknown size is
+    // taken as needing a minimum tile. windows are the windows on screen.
     public func offer(_ bundle: String, into key: SlotKey, screen: Frame, windows: [WindowInfo]) -> FitOffer? {
-        guard let need = choices.appSizes[bundle] else { return nil }
+        let need = choices.appSizes[bundle] ?? Floor(w: 0, h: 0)
         var slots = assignments()
         for k in SlotKey.allCases {
             slots[k] = slots[k]?.filter { $0 != bundle }
@@ -123,8 +141,10 @@ extension Anchors {
         let across = area.w >= area.h
         let used = othersNeed(others, windows, across: across)
         let room = across ? Floor(w: max(0, area.w - used), h: area.h) : Floor(w: area.w, h: max(0, area.h - used))
-        return FitOffer(
+        var offer = FitOffer(
             bundle: bundle, slot: key, need: need, room: room, others: others, choices: list, preferred: preferred)
+        offer.crowds = crowded(key, with, screen, windows)
+        return offer
     }
 
     // trialFrame returns the frame bundle would get as the last tile of key, an equal share of the
@@ -168,16 +188,31 @@ extension Anchors {
     }
 
     // fits returns the frame bundle gets in key when the slots are laid out as slots, or nil when it
-    // or any app of the slot is left out.
+    // or any app of a slot on the same side is left out, since a new row shrinks the slot beside it.
     func fits(_ bundle: String, _ key: SlotKey, _ slots: [SlotKey: [String]], _ screen: Frame, _ windows: [WindowInfo])
         -> Frame?
     {
+        guard crowded(key, slots, screen, windows).isEmpty else { return nil }
         let list = (slots[key] ?? []).filter { !isCover($0) }
         let area = slotArea(key, slots, screen)
         let laid = tiles(pins(key, list), area, windows: windows)
         guard laid.out.isEmpty, let frame = laid.frames[bundle] else { return nil }
         let need = knownSize(bundle, windows)
         return need.w <= frame.w + Self.tolerance && need.h <= frame.h + Self.tolerance ? frame : nil
+    }
+
+    // crowded returns the apps of the other slots on key's side left without room when the slots are
+    // laid out as slots.
+    func crowded(_ key: SlotKey, _ slots: [SlotKey: [String]], _ screen: Frame, _ windows: [WindowInfo]) -> [String] {
+        SlotKey.allCases.filter { $0 != key && $0.side == key.side }.flatMap { other -> [String] in
+            let list = (slots[other] ?? []).filter { !isCover($0) }
+            let area = slotArea(other, slots, screen)
+            let out = tiles(pins(other, list), area, windows: windows).out
+            return list.filter { b in
+                let need = knownSize(b, windows)
+                return out.contains(b) || need.w > area.w + Self.tolerance || need.h > area.h + Self.tolerance
+            }
+        }
     }
 
     // slotArea returns the area of key on screen when the slots are laid out as slots: the whole side
