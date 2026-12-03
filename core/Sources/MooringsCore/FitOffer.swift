@@ -82,8 +82,10 @@ public struct FitOffer: Equatable, Sendable {
     public var others: [String]
     // choices lists what the owner may do, each one known to fit.
     public var choices: [FitChoice]
-    // preferred is the index in choices picked when the owner presses Return: Cover, or Move when Cover
-    // would hang over, else Make room, so the default never unanchors an app he chose.
+    // preferred is the index in choices picked when the owner presses Return, the first present of:
+    // Cover that does not hang over, a small Make room, Move, Cover that hangs over, any other Make
+    // room, then the first choice. So the default keeps the app in the slot he chose when that only
+    // nudges the row line, and never unanchors an app he chose while another choice works.
     public var preferred: Int
     // crowds lists the apps of the same side the new row would leave no room, empty when the app
     // itself does not fit.
@@ -206,7 +208,9 @@ extension Anchors {
         let cover = list.firstIndex { if case .cover = $0 { true } else { false } }
         let move = list.firstIndex { if case .move = $0 { true } else { false } }
         let making = list.firstIndex { if case .room = $0 { true } else { false } }
-        let preferred = overhang > 0 ? (move ?? cover ?? making ?? 0) : (cover ?? move ?? making ?? 0)
+        let small = list.firstIndex { if case let .room(c) = $0 { Self.small(c) } else { false } }
+        let preferred =
+            (overhang > 0 ? nil : cover) ?? small ?? move ?? (overhang > 0 ? cover : nil) ?? making ?? 0
         let across = area.w >= area.h
         let used = othersNeed(others, windows, across: across)
         let room = across ? Floor(w: max(0, area.w - used), h: area.h) : Floor(w: area.w, h: max(0, area.h - used))
@@ -214,6 +218,15 @@ extension Anchors {
             bundle: bundle, slot: key, need: need, room: room, others: others, choices: list, preferred: preferred)
         offer.crowds = crowded(key, with, screen, windows)
         return offer
+    }
+
+    // smallTop is the range a small Make room may leave the row line in, in percent.
+    static let smallTop = 40.0...60.0
+
+    // small reports whether change only moves the row line and leaves it inside smallTop, so it may be
+    // the default.
+    static func small(_ change: RoomChange) -> Bool {
+        change.width == nil && change.top.map { smallTop.contains($0) } == true
     }
 
     // trialFrame returns the frame bundle would get as the last tile of key, an equal share of the

@@ -484,8 +484,9 @@ widening the strip, moving the row line, or both, which names how narrow the mid
 short the other row gets. The row line moves only when the other row's apps still fit and it keeps
 at least 320 points. When only the row line has to move and every app on that side has a known
 width, a second Make room also narrows the strip to what they need, naming its old and new width
-and how much the middle grows. Return never picks it. Cancel anchors nothing. Windows anchors
-at once for now.
+and how much the middle grows. Return never picks it. Return picks a Cover that fits first, then a
+Make room that only moves the row line and leaves it between 40 and 60 percent, then Move. Cancel
+anchors nothing. Windows anchors at once for now.
 
 A cover takes the whole slot over the slot's other apps. Clicking one of them sends the cover to
 the Dock, and switching to its app brings it back, even after you minimize it yourself. Cycle slot
