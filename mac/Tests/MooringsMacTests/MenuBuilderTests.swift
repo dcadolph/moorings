@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 
@@ -103,4 +104,25 @@ import MooringsCore
         }
         #expect(installs == test.wantInstall && updates == test.wantUpdate, "test \(i)")
     }
+}
+
+// A row that keeps the menu open reads as a checked menu item to Accessibility, and an Accessibility
+// press runs it as a click does. A disabled row refuses the press and runs nothing.
+@Test @MainActor func testStayViewAccessibilityPress() {
+    var runs = 0
+    let menu = NSMenu()
+    let on = ActionItem("Anchor Finder", tip: "Anchor it here.", checked: true, stays: true) { runs += 1 }
+    let off = ActionItem("Anchor Notes", tip: "Full.", enabled: false, stays: true) { runs += 1 }
+    menu.addItem(on)
+    menu.addItem(off)
+    let view = on.view
+    #expect(view?.isAccessibilityElement() == true)
+    #expect(view?.accessibilityRole() == .menuItem)
+    #expect(view?.accessibilityLabel() == "Anchor Finder")
+    #expect(view?.accessibilityValue() as? String == "checked")
+    #expect(view?.accessibilityPerformPress() == true)
+    #expect(runs == 1)
+    #expect(off.view?.isAccessibilityEnabled() == false)
+    #expect(off.view?.accessibilityPerformPress() == false)
+    #expect(runs == 1)
 }
