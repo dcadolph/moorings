@@ -143,7 +143,8 @@ each part.
   app on the side has a known width, a second Make room also narrows the strip to what they need and
   gives the middle the rest. Cancel anchors nothing.
 - Cover the slot, or Option-click on an anchored window's green button: the app takes the whole slot
-  over the others. Clicking one of them sends it to the Dock, and switching to it brings it back.
+  over the others. Clicking one of them sends it to the Dock, and switching to it brings it back,
+  even after Command-M. Cycle slot windows walks the tiles and then the cover.
 - A slot that cannot fit all its apps tiles those that fit and minimizes the rest until there is
   room, shown as "in the Dock" in the menu. One you bring up, from the Dock, Command-Tab or Show,
   stays up until you click an anchored app it covers, with a one-time message saying how to bring it

@@ -492,8 +492,9 @@ and how much the middle grows. Return never picks it. Cancel anchors nothing. Wi
 same question in the tray.
 
 A cover takes the whole slot over the slot's other apps. Clicking one of them sends the cover to
-the Dock, and switching to its app brings it back. Cover the slot in the app's menu, or
-Option-click on its green button, turns it on and off.
+the Dock, and switching to its app brings it back, even after you minimize it yourself. Cycle slot
+windows walks the whole slot when it has a cover, the tiles and then the cover. Cover the slot in
+the app's menu, or Option-click on its green button, turns it on and off.
 
 When a slot cannot fit all its apps, such as after a display change, Moorings tiles the ones that
 fit, in order, and minimizes the rest until there is room again. Their rows say "in the Dock".
