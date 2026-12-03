@@ -85,3 +85,112 @@ import Testing
     step()
     #expect(!rig.anchors.isReleased(cl) && !rig.anchors.isReleased(wy))
 }
+
+// Swift only: the engine asks the platform which cover windows are minimized when the cover's app
+// comes to the front, and the pass brings back one the owner sent to the Dock. Another app coming to
+// the front asks nothing.
+@Test func testActivatedBringsBackOwnerMinimizedCover() {
+    let rig = PassRig(slots: [.leftTop: ["a", "w"], .leftBottom: ["d"]])
+    rig.anchors.setWidths(Widths(left: 27, right: 35))
+    rig.anchors.choices.covers = ["w"]
+    rig.windows.add(bundle: "a", frame: Frame(x: 2000, y: 200, w: 800, h: 600))
+    let w = rig.windows.add(bundle: "w", frame: Frame(x: 2100, y: 200, w: 800, h: 600), focus: true)
+    rig.windows.add(bundle: "d", frame: Frame(x: 2200, y: 200, w: 800, h: 600))
+    for _ in 0..<3 {
+        rig.passes.moor()
+        rig.clock.advance(by: 1)
+    }
+    rig.windows.minimize(w)
+    rig.engine.activated("a")
+    rig.clock.advance(by: 1)
+    rig.passes.moor()
+    #expect(rig.windows.isMinimized(w))
+    rig.engine.activated("w")
+    rig.clock.advance(by: 1)
+    rig.passes.moor()
+    #expect(!rig.windows.isMinimized(w))
+}
+
+// Swift only: the slot cycle steps from a tile to the slot's cover in the Dock, brings it back and
+// focuses it, and the next step goes back to the first tile, which sends the cover down again.
+@Test func testCycleSlotWindowsRaisesDownCover() {
+    let rig = PassRig(slots: [.leftTop: ["a", "w"], .leftBottom: ["d"]])
+    rig.anchors.setWidths(Widths(left: 27, right: 35))
+    rig.anchors.choices.covers = ["w"]
+    let a = rig.windows.add(bundle: "a", frame: Frame(x: 2000, y: 200, w: 800, h: 600))
+    let w = rig.windows.add(bundle: "w", frame: Frame(x: 2100, y: 200, w: 800, h: 600), focus: true)
+    rig.windows.add(bundle: "d", frame: Frame(x: 2200, y: 200, w: 800, h: 600))
+    rig.passes.moor()
+    rig.clock.advance(by: 1)
+    rig.windows.raise(a)
+    for _ in 0..<2 {
+        rig.passes.moor()
+        rig.clock.advance(by: 1)
+    }
+    #expect(rig.windows.isMinimized(w))
+    #expect(rig.engine.organizer.run("cycle-slot-windows"))
+    rig.clock.advance(by: 1)
+    rig.passes.moor()
+    #expect(!rig.windows.isMinimized(w))
+    #expect(rig.windows.focusedID == w)
+    #expect(rig.engine.organizer.run("cycle-slot-windows"))
+    rig.clock.advance(by: 1)
+    rig.passes.moor()
+    #expect(rig.windows.focusedID == a)
+    #expect(rig.windows.isMinimized(w))
+}
+
+// Swift only: the backward step from the first tile reaches the cover in the Dock, and a step
+// between two tiles leaves the cover down.
+@Test func testCycleSlotWindowsBackwardAndTileToTile() {
+    let rig = PassRig(slots: [.leftTop: ["a", "b", "w"], .leftBottom: ["d"]])
+    rig.anchors.setWidths(Widths(left: 40, right: 35))
+    rig.anchors.choices.covers = ["w"]
+    let a = rig.windows.add(bundle: "a", frame: Frame(x: 2000, y: 200, w: 800, h: 600))
+    let b = rig.windows.add(bundle: "b", frame: Frame(x: 2050, y: 200, w: 800, h: 600))
+    let w = rig.windows.add(bundle: "w", frame: Frame(x: 2100, y: 200, w: 800, h: 600), focus: true)
+    rig.windows.add(bundle: "d", frame: Frame(x: 2200, y: 200, w: 800, h: 600))
+    rig.passes.moor()
+    rig.clock.advance(by: 1)
+    rig.windows.raise(a)
+    for _ in 0..<2 {
+        rig.passes.moor()
+        rig.clock.advance(by: 1)
+    }
+    #expect(rig.windows.isMinimized(w))
+    #expect(rig.engine.organizer.run("cycle-slot-windows"))
+    rig.clock.advance(by: 1)
+    rig.passes.moor()
+    #expect(rig.windows.focusedID == b)
+    #expect(rig.windows.isMinimized(w))
+    rig.windows.raise(a)
+    rig.passes.moor()
+    rig.clock.advance(by: 1)
+    #expect(rig.engine.organizer.run("cycle-slot-windows-backward"))
+    rig.clock.advance(by: 1)
+    rig.passes.moor()
+    #expect(rig.windows.focusedID == w)
+    #expect(!rig.windows.isMinimized(w))
+}
+
+// Swift only: a cover window closed while in the Dock is not walked to before the next prune, so the
+// cycle from the lone tile finds nothing to step to.
+@Test func testCycleSlotWindowsSkipsClosedCover() {
+    let rig = PassRig(slots: [.leftTop: ["a", "w"], .leftBottom: ["d"]])
+    rig.anchors.setWidths(Widths(left: 27, right: 35))
+    rig.anchors.choices.covers = ["w"]
+    let a = rig.windows.add(bundle: "a", frame: Frame(x: 2000, y: 200, w: 800, h: 600))
+    let w = rig.windows.add(bundle: "w", frame: Frame(x: 2100, y: 200, w: 800, h: 600), focus: true)
+    rig.windows.add(bundle: "d", frame: Frame(x: 2200, y: 200, w: 800, h: 600))
+    rig.passes.moor()
+    rig.clock.advance(by: 1)
+    rig.windows.raise(a)
+    for _ in 0..<2 {
+        rig.passes.moor()
+        rig.clock.advance(by: 1)
+    }
+    #expect(rig.windows.isMinimized(w))
+    rig.windows.close(w)
+    #expect(!rig.engine.organizer.run("cycle-slot-windows"))
+    #expect(rig.windows.focusedID == a)
+}

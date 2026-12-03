@@ -538,6 +538,18 @@ final class Windows {
         move(id, to: frame)
     }
 
+    // minimized returns those of ids whose Accessibility element says minimized, one read each,
+    // skipping a window whose app is stalled.
+    func minimized(_ ids: [WindowID]) -> [WindowID] {
+        ids.filter { id in
+            guard let el = elements[id] ?? adopt(id) else { return false }
+            var raw: CFTypeRef?
+            Windows.roundTrips += 1
+            let err = AXUIElementCopyAttributeValue(el, kAXMinimizedAttribute as CFString, &raw)
+            return err == .success && (raw as? Bool) == true
+        }
+    }
+
     // adopt finds the element of the window with id through the app that owns it, caches it, and
     // returns it, or nil when the window server no longer lists the window or its app is stalled.
     private func adopt(_ id: WindowID) -> AXUIElement? {

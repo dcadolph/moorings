@@ -131,6 +131,11 @@ final class WinWindows: WindowStore {
         return IsIconic(hwnd)
     }
 
+    // minimized returns those of ids that are minimized.
+    func minimized(_ ids: [WindowID]) -> [WindowID] {
+        ids.filter { isMinimized($0) }
+    }
+
     // unminimize shows the minimized window without activating it, then places it at frame.
     func unminimize(_ id: WindowID, to frame: Frame) {
         guard let hwnd = Self.hwnd(id), IsIconic(hwnd) else { return }
