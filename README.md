@@ -479,8 +479,13 @@ bottom of a slot's menu, empties it, and the menu stays open while you anchor an
 Before anchoring an app on the Mac, Moorings tries it at the size its tile would be. When it will
 not fit, a question says what it needs and what the slot has, such as "Wyze needs 788 x 816. Top
 left has 462 x 705 beside iTerm and Bitwarden.", and offers only the answers that work: Move to a
-slot where it fits, Replace an app whose place would make room, or Cover the slot. Cancel anchors
-nothing. Windows anchors at once for now.
+slot where it fits, Replace an app whose place would make room, Cover the slot, or Make room by
+widening the strip, moving the row line, or both, which names how narrow the middle gets and how
+short the other row gets. The row line moves only when the other row's apps still fit and it keeps
+at least 320 points. When only the row line has to move and every app on that side has a known
+width, a second Make room also narrows the strip to what they need, naming its old and new width
+and how much the middle grows. Return never picks it. Cancel anchors nothing. Windows anchors
+at once for now.
 
 A cover takes the whole slot over the slot's other apps. Clicking one of them sends the cover to
 the Dock, and switching to its app brings it back. Cover the slot in the app's menu, or
