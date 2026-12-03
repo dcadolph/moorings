@@ -108,8 +108,15 @@ public final class Organizer {
             platform.windows.raise(stack[((at + dir) % stack.count + stack.count) % stack.count].id)
             return true
         case "cycle-slot-windows", "cycle-slot-windows-backward":
-            guard let next = anchors.nextSlotWindow(after: win.id, backward: name == "cycle-slot-windows-backward")
+            let docked = Set(platform.windows.minimized(anchors.dockedCovers(near: win.id)))
+            guard
+                let next = anchors.nextSlotWindow(
+                    after: win.id, backward: name == "cycle-slot-windows-backward", docked: docked)
             else { return false }
+            if let cover = anchors.downCover(next) {
+                anchors.raiseCover(cover, minimized: [next])
+                engine.activated(cover)
+            }
             platform.windows.raise(next)
             return true
         case Tile.fillSlotName:

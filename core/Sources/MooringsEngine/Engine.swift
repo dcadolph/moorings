@@ -222,10 +222,14 @@ public final class Engine {
     }
 
     // activated tells the anchors which app the platform just brought to the front, so a cover comes
-    // up or goes down on the next pass even when its window is minimized.
+    // up or goes down on the next pass even when its window is minimized, by Moorings or by the owner.
     public func activated(_ bundle: String?) {
         guard let bundle else { return }
         anchors.activatedApp = bundle
+        let seen = anchors.coverWindows(bundle)
+        if !seen.isEmpty {
+            anchors.raiseCover(bundle, minimized: platform.windows.minimized(seen))
+        }
         passes.moor()
     }
 

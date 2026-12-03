@@ -242,6 +242,11 @@ public final class FakeWindows: WindowStore {
         index(id).map { windows[$0].minimized } ?? false
     }
 
+    // minimized returns those of ids that are minimized, as the Mac answers.
+    public func minimized(_ ids: [WindowID]) -> [WindowID] {
+        ids.filter { isMinimized($0) }
+    }
+
     // unminimize shows the minimized window at frame and leaves the focus where it is.
     public func unminimize(_ id: WindowID, to frame: Frame) {
         calls.append(.unminimize(id, frame))
