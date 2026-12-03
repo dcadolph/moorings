@@ -138,7 +138,10 @@ each part.
   share the rest. Each app's smallest and largest size is learned and kept across relaunches.
 - Anchoring tries the app at its tile size first. An app that does not fit gets a
   question with its sizes, offering only answers that work: Move to a slot where it fits, Replace an
-  app, or Cover the slot. Cancel anchors nothing.
+  app, Cover the slot, or Make room by widening the strip, moving the row line, or both, with the
+  middle's new width and the other row's new height. When only the row line has to move and every
+  app on the side has a known width, a second Make room also narrows the strip to what they need and
+  gives the middle the rest. Cancel anchors nothing.
 - Cover the slot, or Option-click on an anchored window's green button: the app takes the whole slot
   over the others. Clicking one of them sends it to the Dock, and switching to it brings it back.
 - A slot that cannot fit all its apps tiles those that fit and minimizes the rest until there is
