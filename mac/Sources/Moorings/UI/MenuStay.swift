@@ -53,6 +53,44 @@ final class StayView: NSView {
         guard item.allowed else { return }
         item.stay()
     }
+
+    // isAccessibilityElement is true, so VoiceOver and Accessibility scripts reach the drawn row.
+    override func isAccessibilityElement() -> Bool {
+        true
+    }
+
+    // accessibilityRole reads the row as a menu item.
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        .menuItem
+    }
+
+    // accessibilityLabel is the item's title.
+    override func accessibilityLabel() -> String? {
+        item.title
+    }
+
+    // accessibilityValue says whether the row is checked, as the drawn checkmark does.
+    override func accessibilityValue() -> Any? {
+        item.state == .on ? "checked" : nil
+    }
+
+    // accessibilityHelp is the item's hover hint.
+    override func accessibilityHelp() -> String? {
+        item.toolTip
+    }
+
+    // isAccessibilityEnabled reports whether the row can be chosen.
+    override func isAccessibilityEnabled() -> Bool {
+        item.allowed
+    }
+
+    // accessibilityPerformPress runs the item as a click does and keeps the menu open, false when the
+    // row cannot be chosen.
+    override func accessibilityPerformPress() -> Bool {
+        guard item.allowed else { return false }
+        item.stay()
+        return true
+    }
 }
 
 // MenuPatch rebuilds an open menu in place from freshly built items. A folder whose identifier
