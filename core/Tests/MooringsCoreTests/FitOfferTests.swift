@@ -347,3 +347,25 @@ func roomChoices(_ offer: FitOffer?) -> [RoomChange] {
     #expect(anchors.apps(.leftTop) == ["sanctum", "wyze"])
     #expect(anchors.offer("wyze", into: .leftTop, screen: wide, windows: []) == nil)
 }
+
+// Swift only: Return picks a Make room that only moves the row line and leaves it between 40 and 60
+// percent ahead of Move, in the top row and the bottom row, and the owner's case. A row move past 60,
+// or one that also widens, leaves Move the default.
+@Test func testFitOfferPrefersSmallMakeRoom() {
+    let anchors = offerAnchors(["bw": Floor(w: 600, h: 0), "wyze": Floor(w: 0, h: 816)])
+    for key in [SlotKey.leftTop, .leftBottom] {
+        let offer = anchors.offer("wyze", into: key, screen: wide, windows: [])
+        #expect(offer.map { $0.choices[$0.preferred] } == roomChoice(offer))
+        #expect(offer?.choices.contains { if case .move = $0 { true } else { false } } == true)
+    }
+    let owner = ownerLayout(["sanctum": 640, "finder": 546])
+    let picked = owner.offer("wyze", into: .leftTop, screen: wide, windows: [])
+    #expect(picked.map { $0.choices[$0.preferred] } == .room(roomChoices(picked)[0]))
+    let tall = offerAnchors(["bw": Floor(w: 600, h: 0), "wyze": Floor(w: 0, h: 900)])
+    let far = tall.offer("wyze", into: .leftTop, screen: wide, windows: [])
+    #expect(roomOf(far)?.top == 64)
+    #expect(far.map { if case .move = $0.choices[$0.preferred] { true } else { false } } == true)
+    let both = offerAnchors(["bw": Floor(w: 600, h: 0), "wyze": Floor(w: 788, h: 816)])
+    let wider = both.offer("wyze", into: .leftTop, screen: wide, windows: [])
+    #expect(wider.map { if case .move = $0.choices[$0.preferred] { true } else { false } } == true)
+}
