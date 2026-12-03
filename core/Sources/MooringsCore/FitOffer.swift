@@ -11,6 +11,9 @@ public enum FitChoice: Equatable, Sendable {
     // cover anchors the app to the slot as a cover over the slot's tiles, hanging overhang points
     // past the slot when it is taller or wider.
     case cover(overhang: Double)
+    // room anchors the app to the slot after widening its side's strip, moving the side's row line, or
+    // both, as change says.
+    case room(RoomChange)
 
     // == compares two choices by kind and value.
     public static func == (a: FitChoice, b: FitChoice) -> Bool {
@@ -19,8 +22,48 @@ public enum FitChoice: Equatable, Sendable {
         case let (.replace(x1, s1), .replace(x2, s2)):
             x1 == x2 && s1.map(\.bundle) == s2.map(\.bundle) && s1.map(\.size) == s2.map(\.size)
         case let (.cover(o1), .cover(o2)): o1 == o2
+        case let (.room(c1), .room(c2)): c1 == c2
         default: false
         }
+    }
+}
+
+// RoomChange is how Make room fits an app into its slot: a wider strip, a taller row, or both, with
+// the sizes they leave.
+public struct RoomChange: Equatable, Sendable {
+    // side is the strip that changes.
+    public var side: Side
+    // width is the strip's new width in percent of the display, nil when the strip keeps its width.
+    public var width: Double?
+    // strip is the strip's width in points after the change.
+    public var strip: Double
+    // stripWas is the strip's width in points before the change.
+    public var stripWas: Double
+    // channel is the middle's width in points after the change.
+    public var channel: Double
+    // was is the middle's width in points before the change.
+    public var was: Double
+    // top is the side's new top row height in percent of the strip, nil when the row line stays.
+    public var top: Double?
+    // height is the slot's height in points after the change.
+    public var height: Double
+    // otherHeight is the height in points the side's other row is left with.
+    public var otherHeight: Double
+
+    // init builds a room change.
+    public init(
+        side: Side, width: Double?, strip: Double, stripWas: Double, channel: Double, was: Double, top: Double?,
+        height: Double, otherHeight: Double
+    ) {
+        self.side = side
+        self.width = width
+        self.strip = strip
+        self.stripWas = stripWas
+        self.channel = channel
+        self.was = was
+        self.top = top
+        self.height = height
+        self.otherHeight = otherHeight
     }
 }
 
@@ -39,7 +82,8 @@ public struct FitOffer: Equatable, Sendable {
     public var others: [String]
     // choices lists what the owner may do, each one known to fit.
     public var choices: [FitChoice]
-    // preferred is the index in choices picked when the owner presses Return.
+    // preferred is the index in choices picked when the owner presses Return: Cover, or Move when Cover
+    // would hang over, else Make room, so the default never unanchors an app he chose.
     public var preferred: Int
     // crowds lists the apps of the same side the new row would leave no room, empty when the app
     // itself does not fit.
@@ -81,6 +125,24 @@ public struct FitOffer: Equatable, Sendable {
             let cover = "Cover \(slot.title.lowercased())\(hang)"
             return others.isEmpty
                 ? cover : cover + ". Minimize \(name(bundle)) to see \(Self.list(others.map(name))) behind it"
+        case let .room(change):
+            var does: [String] = []
+            var costs: [String] = []
+            if change.width != nil, change.channel > change.was {
+                does.append(
+                    "narrow the \(change.side.rawValue) strip from \(Int(change.stripWas)) to \(Int(change.strip))")
+                costs.append("the middle grows from \(Int(change.was)) to \(Int(change.channel))")
+            } else if change.width != nil {
+                does.append("widen the \(change.side.rawValue) strip to \(Int(change.strip))")
+                costs.append("the middle narrows from \(Int(change.was)) to \(Int(change.channel))")
+            }
+            if change.top != nil {
+                let other = SlotKey.allCases.first { $0.side == slot.side && $0 != slot } ?? slot
+                does.append("make \(slot.title.lowercased()) \(Int(change.height)) tall")
+                costs.append("\(other.title.lowercased()) shrinks to \(Int(change.otherHeight))")
+            }
+            let cost = costs.joined(separator: " and ")
+            return "Make room: \(does.joined(separator: " and ")). " + cost.prefix(1).uppercased() + cost.dropFirst()
         }
     }
 
@@ -136,10 +198,17 @@ extension Anchors {
         if covers, (slots[key] ?? []).count < SlotKey.capacity {
             list.append(.cover(overhang: overhang))
         }
+        if let room = roomed(bundle, key, with, screen, windows) {
+            list.append(room)
+            if case let .room(base) = room, let narrow = narrowed(bundle, key, with, screen, windows, base) {
+                list.append(narrow)
+            }
+        }
         guard !list.isEmpty else { return nil }
         let cover = list.firstIndex { if case .cover = $0 { true } else { false } }
         let move = list.firstIndex { if case .move = $0 { true } else { false } }
-        let preferred = overhang > 0 ? (move ?? cover ?? 0) : (cover ?? move ?? 0)
+        let making = list.firstIndex { if case .room = $0 { true } else { false } }
+        let preferred = overhang > 0 ? (move ?? cover ?? making ?? 0) : (cover ?? move ?? making ?? 0)
         let across = area.w >= area.h
         let used = othersNeed(others, windows, across: across)
         let room = across ? Floor(w: max(0, area.w - used), h: area.h) : Floor(w: area.w, h: max(0, area.h - used))
@@ -186,7 +255,128 @@ extension Anchors {
                 choices.covers.append(offer.bundle)
             }
             return true
+        case let .room(change):
+            let w = change.width.map { Layout.clamped(widths, change.side, $0) }
+            guard apps(offer.slot).count < SlotKey.capacity,
+                w.map({ hostIsUltrawide && Layout.validSplit($0) }) != false,
+                change.top.map(Layout.validTop) != false
+            else { return false }
+            if let w {
+                setWidths(w)
+            }
+            if let top = change.top {
+                setTop(change.side, top)
+            }
+            return add(offer.slot, offer.bundle)
         }
+    }
+
+    // roomed returns the Make room choice that lets bundle fit key with the smallest change in points,
+    // when the slots are laid out as slots: a wider strip in whole percents, only on an ultrawide host
+    // and short of the narrowest channel, a taller row in whole percents when the side holds both rows,
+    // or both. A taller row is offered only when the other row's apps still fit and it keeps at least
+    // a minimum tile of height, since an app of unknown height counts as fitting anywhere. It returns nil when no
+    // change fits or the slot is full. On a tie the row line moves before the strip widens.
+    func roomed(
+        _ bundle: String, _ key: SlotKey, _ slots: [SlotKey: [String]], _ screen: Frame, _ windows: [WindowInfo]
+    ) -> FitChoice? {
+        guard screen.w > 0, screen.h > 0, (slots[key] ?? []).count <= SlotKey.capacity else { return nil }
+        let saved = (choices.widths, choices.heights)
+        defer { (choices.widths, choices.heights) = saved }
+        let side = key.side
+        let other = SlotKey.allCases.first { $0.side == side && $0 != key } ?? key
+        let startW = widths
+        let startH = heights
+        let nowPct = side == .left ? startW.left : startW.right
+        let nowTop = startH[side]
+        let channel = { (use: Widths) in screen.w * (100 - use.left - use.right) / 100 }
+        let before = inUse(screen)
+        let was = channel(before)
+        let stripWas = Layout.points(side == .left ? before.left : before.right, screenWidth: screen.w)
+        let pcts =
+            hostIsUltrawide
+            ? Array(stride(from: nowPct, through: Layout.widthRange(startW, side).upperBound, by: 1)) : [nowPct]
+        let split = !(slots[other] ?? []).isEmpty
+        let step = key.row == .top ? 1.0 : -1.0
+        let last = key.row == .top ? 100 - Layout.minRowPct : Layout.minRowPct
+        let tops = split ? Array(stride(from: nowTop, through: last, by: step)) : [nowTop]
+        var best: (cost: Double, change: RoomChange)?
+        for pct in pcts {
+            let widen = screen.w * (pct - nowPct) / 100
+            if let best, widen >= best.cost {
+                break
+            }
+            for top in tops where pct != nowPct || top != nowTop {
+                let raise = screen.h * abs(top - nowTop) / 100
+                if let best, widen + raise >= best.cost {
+                    break
+                }
+                choices.widths = Layout.clamped(startW, side, pct)
+                var h = startH
+                h[side] = top
+                choices.heights = h
+                if top != nowTop, slotArea(other, slots, screen).h < Self.minTile * hostScale - Self.tolerance {
+                    break
+                }
+                guard fits(bundle, key, slots, screen, windows) != nil else { continue }
+                let use = inUse(screen)
+                let change = RoomChange(
+                    side: side, width: pct == nowPct ? nil : pct,
+                    strip: Layout.points(side == .left ? use.left : use.right, screenWidth: screen.w),
+                    stripWas: stripWas, channel: channel(use).rounded(.down), was: was.rounded(.down),
+                    top: top == nowTop ? nil : top,
+                    height: slotArea(key, slots, screen).h, otherHeight: slotArea(other, slots, screen).h)
+                best = (widen + raise, change)
+                break
+            }
+        }
+        return best.map { .room($0.change) }
+    }
+
+    // narrowGainPct is the least share of the display, in percent, a narrower strip must give the middle
+    // to be offered.
+    static let narrowGainPct = 5.0
+
+    // narrowed returns a second Make room choice for base when base only moves the row line: the same
+    // row line with key's strip narrowed to the narrowest whole percent where every app of the side
+    // still fits, so the middle gets the rest. It returns nil on a normal display, when any app of the
+    // side, covers included, has no known width, or when the middle would gain under narrowGainPct.
+    func narrowed(
+        _ bundle: String, _ key: SlotKey, _ slots: [SlotKey: [String]], _ screen: Frame, _ windows: [WindowInfo],
+        _ base: RoomChange
+    ) -> FitChoice? {
+        guard hostIsUltrawide, screen.w > 0, base.width == nil, let top = base.top else { return nil }
+        let side = key.side
+        let widest = SlotKey.allCases.filter { $0.side == side }.flatMap { slots[$0] ?? [] }.map {
+            knownSize($0, windows).w
+        }
+        guard !widest.contains(where: { $0 <= 0 }), let need = widest.max() else { return nil }
+        let saved = (choices.widths, choices.heights)
+        defer { (choices.widths, choices.heights) = saved }
+        let other = SlotKey.allCases.first { $0.side == side && $0 != key } ?? key
+        let startW = widths
+        let nowPct = side == .left ? startW.left : startW.right
+        var h = heights
+        h[side] = top
+        choices.heights = h
+        let strip = { (use: Widths) in Layout.points(side == .left ? use.left : use.right, screenWidth: screen.w) }
+        var found: Double?
+        var pct = nowPct - 1
+        while pct >= Layout.widthRange(startW, side).lowerBound {
+            choices.widths = Layout.clamped(startW, side, pct)
+            guard need <= strip(inUse(screen)) + Self.tolerance, fits(bundle, key, slots, screen, windows) != nil
+            else { break }
+            found = pct
+            pct -= 1
+        }
+        guard let found, nowPct - found >= Self.narrowGainPct else { return nil }
+        choices.widths = Layout.clamped(startW, side, found)
+        let use = inUse(screen)
+        return .room(
+            RoomChange(
+                side: side, width: found, strip: strip(use), stripWas: base.stripWas,
+                channel: (screen.w * (100 - use.left - use.right) / 100).rounded(.down), was: base.was, top: top,
+                height: slotArea(key, slots, screen).h, otherHeight: slotArea(other, slots, screen).h))
     }
 
     // fits returns the frame bundle gets in key when the slots are laid out as slots, or nil when it

@@ -27,7 +27,8 @@ enum FitDialog {
             stack.addArrangedSubview(radio)
         }
         RadioGroup.shared.radios = radios
-        stack.frame = NSRect(x: 0, y: 0, width: 460, height: Double(radios.count) * 24)
+        let width = max(460, radios.map(\.fittingSize.width).max() ?? 0)
+        stack.frame = NSRect(x: 0, y: 0, width: width, height: Double(radios.count) * 24)
         alert.accessoryView = stack
         NSApp.activate()
         let answer = alert.runModal()
