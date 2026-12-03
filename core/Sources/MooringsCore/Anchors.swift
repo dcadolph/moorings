@@ -597,9 +597,10 @@ public final class Anchors {
     static let sinkSeconds = 1.5
     // coverDown holds the cover apps whose windows moorings minimized so the slot's tiles show.
     var coverDown: Set<String> = []
-    // coverSeen holds the cover windows a pass has seen while they live, so a new one that opens behind
-    // is sent down and one back from the Dock is not.
-    var coverSeen: Set<WindowID> = []
+    // coverSeen maps the cover windows a pass has seen while they live to their app, so a new one that
+    // opens behind is sent down, one back from the Dock is not, and one the owner minimized comes back
+    // when its app comes to the front.
+    var coverSeen: [WindowID: String] = [:]
     // lastFocused is the window that was focused at the last pass, so only a change of focus ends a
     // visit.
     var lastFocused: WindowID?
@@ -738,6 +739,27 @@ public final class Anchors {
     // holds reports whether a pin held the window with id at the last pass.
     public func holds(_ id: WindowID) -> Bool {
         held[id] != nil
+    }
+
+    // coverWindows returns the windows of bundle a pass has seen as its cover and Moorings did not sink,
+    // in id order, so its app coming to the front can ask which of them the owner minimized. It is
+    // empty when bundle is no cover, is anchored to no slot, or has a window up, so a second window he
+    // sent down stays, and an app taken out of its slot is never raised again.
+    public func coverWindows(_ bundle: String) -> [WindowID] {
+        guard isCover(bundle), slot(of: bundle) != nil,
+            !held.contains(where: { $0.value == bundle && sunk[$0.key] == nil })
+        else { return [] }
+        return coverSeen.filter { $0.value == bundle && sunk[$0.key] == nil }.map(\.key).sorted()
+    }
+
+    // raiseCover marks the windows in minimized, cover windows of bundle the owner sent to the Dock
+    // himself, as sunk by Moorings, so the next pass brings them back with the ones it sank. It marks
+    // nothing while paused or when bundle is anchored to no slot.
+    public func raiseCover(_ bundle: String, minimized: [WindowID]) {
+        guard !choices.paused, slot(of: bundle) != nil else { return }
+        for id in minimized where coverSeen[id] == bundle && sunk[id] == nil {
+            sunk[id] = bundle
+        }
     }
 
     // isCover reports whether bundle covers its slot. An app in no slot covers nothing, whatever the
@@ -1215,14 +1237,51 @@ public final class Anchors {
         parts[id]
     }
 
-    // nextSlotWindow returns the window after id, or before it when backward, among the windows held
-    // in the same tile as id in the last pass, wrapping at the ends. It is nil when id is not held or
-    // is alone.
-    public func nextSlotWindow(after id: WindowID, backward: Bool = false) -> WindowID? {
-        guard held[id] != nil, let area = holdAreas[id] else { return nil }
-        let list = holdAreas.filter { $0.value == area }.keys.sorted()
+    // nextSlotWindow returns the window after id, or before it when backward, wrapping at the ends,
+    // nil when id is not held or is alone. In a slot with a cover window up or in docked, the walk is
+    // the whole slot, since the cover hides the tiles: each tiled app's windows in tile order, then
+    // the cover's. Otherwise it is the windows held in the same tile as id in the last pass. docked
+    // holds the cover windows the platform says are minimized.
+    public func nextSlotWindow(after id: WindowID, backward: Bool = false, docked: Set<WindowID> = []) -> WindowID? {
+        guard let bundle = held[id], let area = holdAreas[id] else { return nil }
+        let list =
+            slot(of: bundle).flatMap { coverWalk($0, docked: docked) }
+            ?? holdAreas.filter { $0.value == area }.keys.sorted()
         guard list.count > 1, let i = list.firstIndex(of: id) else { return nil }
         return list[(i + (backward ? list.count - 1 : 1)) % list.count]
+    }
+
+    // coverWalk returns the windows the cycle walks in key when an app there covers it: the windows
+    // held for each tiled app that is not left out, in tile order, then each cover's windows that are
+    // up or in docked, in id order. It is nil when no cover of key has such a window.
+    func coverWalk(_ key: SlotKey, docked: Set<WindowID>) -> [WindowID]? {
+        let list = apps(key)
+        let covers = list.filter(isCover).flatMap { b in
+            Set(held.filter { $0.value == b && sunk[$0.key] == nil }.keys)
+                .union(docked.filter { coverSeen[$0] == b }).sorted()
+        }
+        guard !covers.isEmpty else { return nil }
+        let tiled = list.filter { !isCover($0) && !leftOut.contains($0) }.flatMap { b in
+            held.filter { $0.value == b }.keys.sorted()
+        }
+        return tiled + covers
+    }
+
+    // dockedCovers returns the cover windows of the slot holding id that may be in the Dock: seen as
+    // a cover, and sunk or not held in the last pass. The platform confirms which are minimized, so a
+    // closed window, or one on another Space, is never walked to.
+    public func dockedCovers(near id: WindowID) -> [WindowID] {
+        guard let bundle = held[id], let key = slot(of: bundle) else { return [] }
+        let covers = Set(apps(key).filter(isCover))
+        return coverSeen.filter { covers.contains($0.value) && (held[$0.key] == nil || sunk[$0.key] != nil) }
+            .map(\.key).sorted()
+    }
+
+    // downCover returns the app of id when id is a cover window in the Dock, one Moorings sank or the
+    // last pass did not hold, so the cycle brings it back before raising it. It is nil for any other
+    // window.
+    public func downCover(_ id: WindowID) -> String? {
+        held[id] == nil || sunk[id] != nil ? coverSeen[id] : nil
     }
 
     // pin returns the pin for bundle, or nil when the app is not anchored or its side waits.
@@ -1279,7 +1338,7 @@ public final class Anchors {
         shortfall = shortfall.filter { alive.contains($0.key) }
         sinking = sinking.filter { alive.contains($0.key) }
         rising = rising.filter { alive.contains($0.key) }
-        coverSeen.formIntersection(alive)
+        coverSeen = coverSeen.filter { alive.contains($0.key) }
         parts = parts.filter { alive.contains($0.key) }
         savedAt = savedAt.filter { alive.contains($0.key) }
     }
@@ -1536,7 +1595,7 @@ public final class Anchors {
                     continue
                 }
                 if isCover(pin.bundle) {
-                    let opened = coverSeen.insert(w.id).inserted && lastFront != pin.bundle
+                    let opened = coverSeen.updateValue(pin.bundle, forKey: w.id) == nil && lastFront != pin.bundle
                     if opened || lowering.contains(pin.bundle) {
                         sunk[w.id] = pin.bundle
                         sinking[w.id] = now

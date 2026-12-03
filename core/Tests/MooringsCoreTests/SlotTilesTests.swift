@@ -347,6 +347,120 @@ func stubbornPass(
     #expect(world.frame(w) == Frame(x: 921, y: 25, w: 461, h: 707))
 }
 
+// Swift only: a cover the owner minimized himself stays in the Dock through passes and focus
+// elsewhere, and comes back over its slot once its app comes to the front and the platform says the
+// window is minimized. A free app's window is never asked about.
+@Test func testSlotTilesCoverMinimizedByOwner() {
+    var choices = Choices(slots: [.leftTop: ["a", "w"], .leftBottom: ["d"]], widths: deskWidths)
+    choices.covers = ["w"]
+    let anchors = Anchors(choices: choices)
+    var world = TestWorld()
+    let a = world.add("a", Frame(x: 2000, y: 200, w: 800, h: 600))
+    let w = world.add("w", Frame(x: 2200, y: 200, w: 800, h: 600))
+    world.add("d", Frame(x: 2300, y: 200, w: 800, h: 600))
+    world.focused = w
+    world.pass(anchors)
+    #expect(world.frame(w) == Frame(x: 0, y: 25, w: 1382, h: 707))
+    #expect(anchors.coverWindows("w").isEmpty)
+    #expect(anchors.coverWindows("a").isEmpty)
+    let i = world.windows.firstIndex { $0.id == w }!
+    world.minimized.append(world.windows.remove(at: i))
+    world.focused = a
+    for _ in 0..<3 {
+        world.clock += 1
+        world.pass(anchors)
+    }
+    #expect(world.minimized.map(\.id) == [w])
+    anchors.raiseCover("w", minimized: anchors.coverWindows("w"))
+    anchors.activatedApp = "w"
+    world.focused = nil
+    world.clock += 1
+    world.pass(anchors)
+    #expect(world.minimized.isEmpty)
+    world.focused = w
+    world.clock += 1
+    world.pass(anchors)
+    #expect(world.frame(w) == Frame(x: 0, y: 25, w: 1382, h: 707))
+}
+
+// Swift only: while one window of a cover is up its app asks about no other, so a second window
+// the owner minimized stays down, and while paused nothing is marked to come back.
+@Test func testSlotTilesCoverRaiseGuards() {
+    var choices = Choices(slots: [.leftTop: ["a", "w"], .leftBottom: ["d"]], widths: deskWidths)
+    choices.covers = ["w"]
+    let anchors = Anchors(choices: choices)
+    var world = TestWorld()
+    world.add("a", Frame(x: 2000, y: 200, w: 800, h: 600))
+    let w = world.add("w", Frame(x: 2200, y: 200, w: 800, h: 600))
+    let w2 = world.add("w", Frame(x: 2250, y: 200, w: 800, h: 600), main: false)
+    world.add("d", Frame(x: 2300, y: 200, w: 800, h: 600))
+    world.focused = w
+    world.pass(anchors)
+    let i = world.windows.firstIndex { $0.id == w2 }!
+    world.minimized.append(world.windows.remove(at: i))
+    world.clock += 1
+    world.pass(anchors)
+    #expect(anchors.coverWindows("w").isEmpty)
+    let j = world.windows.firstIndex { $0.id == w }!
+    world.minimized.append(world.windows.remove(at: j))
+    world.clock += 1
+    world.pass(anchors)
+    #expect(anchors.coverWindows("w") == [w, w2])
+    anchors.choices.paused = true
+    anchors.raiseCover("w", minimized: [w, w2])
+    #expect(anchors.downCover(w) == "w" && anchors.sunk.isEmpty)
+}
+
+// Swift only: in a slot with a cover the cycle walks the whole slot, tiles in order and then the
+// cover, up or in the Dock, while a slot with no cover still cycles inside one tile.
+@Test func testSlotTilesCycleWalksCover() {
+    var choices = Choices(slots: [.leftTop: ["a", "b", "w"], .leftBottom: ["d"]], widths: deskWidths)
+    choices.covers = ["w"]
+    let anchors = Anchors(choices: choices)
+    var world = TestWorld()
+    let a = world.add("a", Frame(x: 2000, y: 200, w: 800, h: 600))
+    let b = world.add("b", Frame(x: 2100, y: 200, w: 800, h: 600))
+    let w = world.add("w", Frame(x: 2200, y: 200, w: 800, h: 600))
+    let d = world.add("d", Frame(x: 2300, y: 200, w: 800, h: 600))
+    world.focused = w
+    world.pass(anchors)
+    #expect(anchors.nextSlotWindow(after: a) == b)
+    #expect(anchors.nextSlotWindow(after: b) == w)
+    #expect(anchors.nextSlotWindow(after: w) == a)
+    #expect(anchors.nextSlotWindow(after: a, backward: true) == w)
+    #expect(anchors.downCover(w) == nil)
+    world.focused = b
+    world.clock += 1
+    world.pass(anchors)
+    #expect(world.minimized.map(\.id) == [w])
+    #expect(anchors.dockedCovers(near: b) == [w])
+    #expect(anchors.nextSlotWindow(after: b, docked: [w]) == w)
+    #expect(anchors.nextSlotWindow(after: a, backward: true, docked: [w]) == w)
+    #expect(anchors.nextSlotWindow(after: b) == nil)
+    #expect(anchors.downCover(w) == "w")
+    #expect(anchors.downCover(b) == nil)
+    #expect(anchors.nextSlotWindow(after: d) == nil)
+    #expect(anchors.dockedCovers(near: d).isEmpty)
+}
+
+// Swift only: a slot whose cover app has no window, such as one not running, cycles inside one tile,
+// and a cover window the platform does not confirm in the Dock, closed or on another Space, is not
+// walked to.
+@Test func testSlotTilesCycleNoCoverWindow() {
+    var choices = Choices(slots: [.leftTop: ["a", "b", "w"], .leftBottom: ["d"]], widths: deskWidths)
+    choices.covers = ["w"]
+    let anchors = Anchors(choices: choices)
+    var world = TestWorld()
+    let a = world.add("a", Frame(x: 2000, y: 200, w: 800, h: 600))
+    let a2 = world.add("a", Frame(x: 2050, y: 200, w: 800, h: 600), main: false)
+    world.add("b", Frame(x: 2100, y: 200, w: 800, h: 600))
+    world.add("d", Frame(x: 2300, y: 200, w: 800, h: 600))
+    world.focused = a
+    world.pass(anchors)
+    #expect(anchors.nextSlotWindow(after: a) == a2)
+    #expect(anchors.nextSlotWindow(after: a2) == a)
+}
+
 // Swift only: a cover window that opens while another app is in front starts in the Dock, and one
 // that opens in front stays up.
 @Test func testSlotTilesCoverOpensBehind() {
@@ -715,4 +829,29 @@ func passAgain(_ anchors: Anchors, _ world: inout TestWorld) {
         #expect(anchors.justPutAway.map(\.by) == (round == 0 ? ["a"] : []))
     }
     #expect(anchors.choices.toldPutAway == ["c"])
+}
+
+// Swift only: an app taken out of its slot but still listed as a cover, as Bitwarden was live, has
+// no cover windows to ask about when it comes to the front, and raising it marks nothing, since each
+// window brought back would bring the app to the front and ask again.
+@Test func testSlotTilesUnanchoredCoverNotRaised() {
+    var choices = Choices(slots: [.leftTop: ["a", "w"], .leftBottom: ["d"]], widths: deskWidths)
+    choices.covers = ["w"]
+    let anchors = Anchors(choices: choices)
+    var world = TestWorld()
+    world.add("a", Frame(x: 2000, y: 200, w: 800, h: 600))
+    let w = world.add("w", Frame(x: 2200, y: 200, w: 800, h: 600))
+    world.add("d", Frame(x: 2300, y: 200, w: 800, h: 600))
+    world.focused = w
+    world.pass(anchors)
+    let i = world.windows.firstIndex { $0.id == w }!
+    world.minimized.append(world.windows.remove(at: i))
+    world.focused = nil
+    world.clock += 1
+    world.pass(anchors)
+    #expect(anchors.coverWindows("w") == [w])
+    anchors.choices.slots[.leftTop] = ["a"]
+    #expect(anchors.coverWindows("w").isEmpty)
+    anchors.raiseCover("w", minimized: [w])
+    #expect(anchors.sunk.isEmpty)
 }

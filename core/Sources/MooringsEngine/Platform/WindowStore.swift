@@ -43,6 +43,9 @@ public protocol WindowStore: AnyObject {
     func exitFullScreen(_ id: WindowID)
     // isMinimized reports whether the window is minimized, which a scan leaves out.
     func isMinimized(_ id: WindowID) -> Bool
+    // minimized returns those of ids that are minimized now, so a cover the owner sent to the Dock
+    // comes back when its app comes to the front or the cycle reaches it.
+    func minimized(_ ids: [WindowID]) -> [WindowID]
     // unminimize shows the minimized window again at frame without focusing it.
     func unminimize(_ id: WindowID, to frame: Frame)
     // owner returns the bundle of the app that owns the window with id, on screen or not, nil when the
