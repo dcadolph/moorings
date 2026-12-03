@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/platform-macOS_15+-lightgrey?logo=apple&logoColor=white" alt="Platform: macOS 15 or later">
 </p>
 
-https://github.com/user-attachments/assets/9618aa2b-7a1d-4df6-9a1a-6978d4adb518
+https://github.com/user-attachments/assets/bc1d5b54-385f-4d38-a45f-492e0b1a6117
 
 <p align="center"><sub>The video starts muted. Tap the speaker icon for sound.</sub></p>
 
