@@ -78,7 +78,9 @@ public struct FitOffer: Equatable, Sendable {
             return "Replace \(name(out)): " + sizes.map { "\(name($0.bundle)) \(Int($0.size))" }.joined(separator: ", ")
         case let .cover(overhang):
             let hang = overhang > 0 ? ", hanging \(Int(overhang)) points past it" : ""
-            return "Cover \(slot.title.lowercased())\(hang). Minimize it to see the apps behind"
+            let cover = "Cover \(slot.title.lowercased())\(hang)"
+            return others.isEmpty
+                ? cover : cover + ". Minimize \(name(bundle)) to see \(Self.list(others.map(name))) behind it"
         }
     }
 
