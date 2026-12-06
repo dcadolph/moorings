@@ -24,6 +24,9 @@ func offerAnchors(_ sizes: [String: Floor]) -> Anchors {
     let name = { (b: String) in ["iterm": "iTerm", "bw": "Bitwarden", "wyze": "Wyze"][b] ?? b }
     #expect(offer?.headline(name) == "Wyze needs 788 x 816. Left top has 462 x 707 beside iTerm and Bitwarden.")
     #expect(offer.map { $0.title($0.choices[0], name) } == "Move to right top, 1792 x 1415")
+    #expect(
+        offer.map { $0.title($0.choices[2], name) }
+            == "Cover left top, hanging 109 points past it. Minimize Wyze to see iTerm and Bitwarden behind it")
 }
 
 // Swift only: an app still listed as a cover is tiled when it is anchored, so one that fits gets no
