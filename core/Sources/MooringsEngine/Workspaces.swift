@@ -139,7 +139,7 @@ public final class WorkspaceKeeper {
             return nil
         }
         if choices {
-            anchors.choices.slots = ws.slots
+            anchors.setSlots(ws.slots)
             if let w = ws.widths, Layout.validSplit(w) {
                 anchors.choices.widths = w
             }

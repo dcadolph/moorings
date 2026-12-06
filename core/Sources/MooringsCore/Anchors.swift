@@ -740,9 +740,10 @@ public final class Anchors {
         held[id] != nil
     }
 
-    // isCover reports whether bundle covers its slot.
+    // isCover reports whether bundle covers its slot. An app in no slot covers nothing, whatever the
+    // saved covers say.
     public func isCover(_ bundle: String) -> Bool {
-        choices.covers.contains(bundle)
+        choices.covers.contains(bundle) && slot(of: bundle) != nil
     }
 
     // toggleCover makes the anchored app bundle cover its slot, or puts it back among the slot's
@@ -792,7 +793,16 @@ public final class Anchors {
 
     // clearSlots empties every slot.
     public func clearSlots() {
-        choices.slots = Dictionary(uniqueKeysWithValues: SlotKey.allCases.map { ($0, []) })
+        setSlots(Dictionary(uniqueKeysWithValues: SlotKey.allCases.map { ($0, []) }))
+    }
+
+    // setSlots replaces every slot with slots. A cover stays a cover only when it stays in the same
+    // slot, so no app is left marked as a cover once it is out of its slot.
+    public func setSlots(_ slots: [SlotKey: [String]]) {
+        let was = Dictionary(choices.covers.compactMap { b in slot(of: b).map { (b, $0) } }) { a, _ in a }
+        choices.slots = slots
+        choices.covers = choices.covers.filter { b in was[b].map { slot(of: b) == $0 } ?? false }
+        coverDown = coverDown.filter(choices.covers.contains)
     }
 
     // lock adds bundle to the slot key and marks it opening, so it keeps its strip while the app

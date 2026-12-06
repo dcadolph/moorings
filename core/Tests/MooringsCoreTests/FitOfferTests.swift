@@ -26,6 +26,29 @@ func offerAnchors(_ sizes: [String: Floor]) -> Anchors {
     #expect(offer.map { $0.title($0.choices[0], name) } == "Move to right top, 1792 x 1415")
 }
 
+// Swift only: an app still listed as a cover is tiled when it is anchored, so one that fits gets no
+// offer, whether its cover entry is stale or it covers another slot now.
+@Test func testFitOfferTilesACover() {
+    let anchors = offerAnchors(["bw": Floor(w: 600, h: 0), "sanctum": Floor(w: 300, h: 0)])
+    anchors.choices.covers = ["sanctum"]
+    #expect(!anchors.isCover("sanctum"))
+    #expect(anchors.offer("sanctum", into: .leftTop, screen: wide, windows: []) == nil)
+    anchors.choices.covers = ["bw"]
+    #expect(anchors.isCover("bw"))
+    #expect(anchors.offer("bw", into: .rightTop, screen: wide, windows: []) == nil)
+}
+
+// Swift only: replacing the slots keeps a cover only when it stays in the same slot, and clearing
+// them leaves no cover behind.
+@Test func testSetSlotsKeepsOnlyCoversInPlace() {
+    let anchors = offerAnchors([:])
+    anchors.choices.covers = ["iterm", "vpn", "gone"]
+    anchors.setSlots([.leftTop: ["iterm"], .rightTop: ["vpn"]])
+    #expect(anchors.choices.covers == ["iterm"])
+    anchors.clearSlots()
+    #expect(anchors.choices.covers.isEmpty)
+}
+
 // Swift only: an app that only misses on width offers Replace Bitwarden and not Replace iTerm, since
 // 788 and 600 miss 1382 by 6, and Cover with no overhang is preferred.
 @Test func testFitOfferReplace() {
