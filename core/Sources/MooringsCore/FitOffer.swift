@@ -121,7 +121,7 @@ extension Anchors {
                 let area = slotArea(key, swapped, screen)
                 let across = area.w >= area.h
                 let laid = tiles(pins(key, swapped[key] ?? []), area, windows: windows).frames
-                let sizes = (swapped[key] ?? []).filter { !isCover($0) }.compactMap { b in
+                let sizes = (swapped[key] ?? []).filter { $0 == bundle || !isCover($0) }.compactMap { b in
                     laid[b].map { (bundle: b, size: across ? $0.w : $0.h) }
                 }
                 list.append(.replace(out, sizes: sizes))
@@ -193,7 +193,7 @@ extension Anchors {
         -> Frame?
     {
         guard crowded(key, slots, screen, windows).isEmpty else { return nil }
-        let list = (slots[key] ?? []).filter { !isCover($0) }
+        let list = (slots[key] ?? []).filter { $0 == bundle || !isCover($0) }
         let area = slotArea(key, slots, screen)
         let laid = tiles(pins(key, list), area, windows: windows)
         guard laid.out.isEmpty, let frame = laid.frames[bundle] else { return nil }
