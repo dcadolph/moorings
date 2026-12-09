@@ -261,7 +261,10 @@ jobs:
           $out | Set-Content (Join-Path $env:RUNNER_TEMP 'report\windows.log')
           $sum = @($out -match '^scenarios: \d+ run, ')[0]
           if ($code -ne 0 -or $sum -ne 'scenarios: 8 run, 0 failed') { throw "display scenarios: $sum, exit $code" }
-          Write-Host "  check: every display scenario ran and passed on the Win32 adapters"
+          $black = @($out -match '^scenarios: the picture for \S+ is black$')
+          if ($black.Count -gt 0) { throw "$($black.Count) of the 8 pictures are black" }
+          if (@(Get-ChildItem (Join-Path $dir '*.png')).Count -ne 8) { throw "want 8 pictures in $dir" }
+          Write-Host "  check: every display scenario ran and passed on the Win32 adapters, with 8 pictures that are not black"
 
       - uses: actions/upload-artifact@v4
         if: always()
