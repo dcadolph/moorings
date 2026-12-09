@@ -42,6 +42,17 @@ enum Command: Equatable {
             return false
         }
     }
+
+    // stays reports whether the menu opens again on the folder the command was chosen in, as the Mac
+    // menu stays open for the slot changes, so more than one can be made in a row.
+    var stays: Bool {
+        switch self {
+        case .slot, .shift, .cover, .clearSpot:
+            return true
+        default:
+            return false
+        }
+    }
 }
 
 // MenuItem is one tray menu entry: a separator when title is empty, a folder when submenu is
@@ -73,6 +84,8 @@ final class Tray {
     private var icon: HICON?
     // commands maps each open menu's item ids, from 1, to what they do.
     private var commands: [Command] = []
+    // folders holds, for each id in commands, the path of the folder its entry sits in.
+    private var folders: [[Int]] = []
     // front is the window an organize command acts on: the focused window when the menu opened, else
     // the front-most one in the z order, since a click on the icon hands the foreground to the taskbar.
     private var front: WindowID?
@@ -316,6 +329,17 @@ final class Tray {
         (1...).lazy.map { "Workspace \($0)" }.first { choices.workspaces[$0] == nil } ?? "Workspace"
     }
 
+    // folder returns the entries of the folder at path, each step the index of a folder among the
+    // entries above it, the top entries for an empty path, or nil when path names no folder.
+    static func folder(_ path: [Int], in items: [MenuItem]) -> [MenuItem]? {
+        var list = items
+        for i in path {
+            guard list.indices.contains(i), !list[i].submenu.isEmpty else { return nil }
+            list = list[i].submenu
+        }
+        return list
+    }
+
     // appName returns the name the menu shows for a bundle: the executable's file name for a path,
     // or the package name for a packaged app's user model id.
     static func appName(_ bundle: String) -> String {
@@ -522,52 +546,95 @@ final class Tray {
     }
 
     // open shows the menu at the cursor. The hidden window takes the foreground first so the menu
-    // closes when the owner clicks elsewhere. Once it closes, the foreground goes back to the window
-    // in front, unless the chosen command shows a window of its own, and then the command runs.
+    // closes when the owner clicks elsewhere. A slot change opens the folder it was chosen in again at
+    // the same spot, the way the Mac menu stays open. An app that does not fit the slot it was chosen
+    // for is not anchored yet: the fit dialog asks what to do. Once the menu closes, the foreground
+    // goes back to the window in front, unless the chosen command shows a window of its own, and then
+    // the command runs.
     private func open(_ hwnd: HWND) {
-        let screens = Screens.current(minAspect: app.minAspect)
-        let scan = WinWindows.scan(screens: screens)
-        let running = scan.windows.map(\.bundle)
+        var cursor = POINT()
+        _ = GetCursorPos(&cursor)
+        let scan = WinWindows.scan(screens: Screens.current(minAspect: app.minAspect))
         front = (scan.focused ?? scan.windows.first)?.id
-        let items = Tray.menu(
+        var path: [Int] = []
+        while let shown = Tray.folder(path, in: items()) {
+            commands = []
+            folders = []
+            guard let menu = build(shown, path: path) else { return }
+            _ = SetForegroundWindow(hwnd)
+            _ = TrackPopupMenuEx(menu, UINT(TPM_RIGHTBUTTON), cursor.x, cursor.y, hwnd, nil)
+            _ = PostMessageW(hwnd, UINT(WM_NULL), 0, 0)
+            _ = DestroyMenu(menu)
+            var msg = MSG()
+            let picked = PeekMessageW(&msg, hwnd, UINT(WM_COMMAND), UINT(WM_COMMAND), UINT(PM_REMOVE))
+            let id = picked ? Int(msg.wParam & 0xFFFF) : 0
+            guard id >= 1 && id <= commands.count else { break }
+            let command = commands[id - 1]
+            if case .slot(let key, let bundle) = command, !bundle.isEmpty,
+                !app.engine.anchors.apps(key).contains(bundle),
+                let offer = app.engine.tryAnchor(bundle, to: key)
+            {
+                fit(offer)
+                return
+            }
+            guard command.stays else {
+                if !command.opensWindow {
+                    handBack()
+                }
+                perform(command)
+                return
+            }
+            perform(command)
+            path = folders[id - 1]
+        }
+        handBack()
+    }
+
+    // items builds the tray menu from the choices and the windows open now.
+    private func items() -> [MenuItem] {
+        let screens = Screens.current(minAspect: app.minAspect)
+        let running = WinWindows.scan(screens: screens).windows.map(\.bundle)
+        return Tray.menu(
             choices: app.engine.anchors.choices, running: running, atLogin: LoginItem.enabled,
             isUltrawide: screens.isUltrawide, update: update?.found, stashed: !app.engine.stasher.entries.isEmpty,
             canUndo: app.engine.anchors.canUndo, displays: app.screens.displaySetKey(screens),
             stacked: app.engine.anchors.stacked,
             down: Set(app.engine.anchors.leftOut.filter { app.engine.anchors.isDown($0) }))
-        commands = []
-        guard let menu = build(items) else { return }
-        defer { _ = DestroyMenu(menu) }
-        var cursor = POINT()
-        _ = GetCursorPos(&cursor)
-        _ = SetForegroundWindow(hwnd)
-        _ = TrackPopupMenuEx(menu, UINT(TPM_RIGHTBUTTON), cursor.x, cursor.y, hwnd, nil)
-        _ = PostMessageW(hwnd, UINT(WM_NULL), 0, 0)
-        var msg = MSG()
-        let picked = PeekMessageW(&msg, hwnd, UINT(WM_COMMAND), UINT(WM_COMMAND), UINT(PM_REMOVE))
-        let id = picked ? Int(msg.wParam & 0xFFFF) : 0
-        let command = id >= 1 && id <= commands.count ? commands[id - 1] : nil
-        if command?.opensWindow != true, let front, let back = WinWindows.hwnd(front) {
+    }
+
+    // handBack gives the foreground back to the window that was in front when the menu opened.
+    private func handBack() {
+        if let front, let back = WinWindows.hwnd(front) {
             _ = SetForegroundWindow(back)
-        }
-        if let command {
-            perform(command)
         }
     }
 
-    // build turns items into a popup menu, numbering each command in commands.
-    private func build(_ items: [MenuItem]) -> HMENU? {
+    // fit asks what to do with an app that does not fit the slot it was chosen for, carries out the
+    // choice, and leaves everything as it was on Cancel.
+    private func fit(_ offer: FitOffer) {
+        if let choice = FitDialog.ask(offer, name: Tray.appName, owner: window),
+            app.engine.anchors.resolve(choice, offer)
+        {
+            app.engine.save()
+        }
+        handBack()
+    }
+
+    // build turns items, the folder at path, into a popup menu, numbering each command in commands
+    // and keeping the path of its folder in folders.
+    private func build(_ items: [MenuItem], path: [Int]) -> HMENU? {
         guard let menu = CreatePopupMenu() else { return nil }
-        for item in items {
+        for (i, item) in items.enumerated() {
             var flags = UINT(MF_STRING)
             var id = UINT_PTR(0)
             if item.title.isEmpty {
                 flags = UINT(MF_SEPARATOR)
-            } else if !item.submenu.isEmpty, let sub = build(item.submenu) {
+            } else if !item.submenu.isEmpty, let sub = build(item.submenu, path: path + [i]) {
                 flags |= UINT(MF_POPUP)
                 id = UINT_PTR(UInt(bitPattern: sub))
             } else if let command = item.command {
                 commands.append(command)
+                folders.append(path)
                 id = UINT_PTR(commands.count)
             }
             if item.checked {

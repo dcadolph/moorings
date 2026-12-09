@@ -449,6 +449,32 @@ jobs:
           Expect $t '^saved left top: .*\\notepad\.exe$' 'the slot command saved Notepad'
           Expect $t '^saved paused: true$' 'the Pause command saved'
           Write-Host "  check: icon added, slot and Pause commands saved"
+
+          # The real task dialog, driven from its own callback: each choice the core offers for a
+          # misfit is picked by its radio button and must come back from the dialog as that choice.
+          Write-Host "probe fit"
+          $f = Probe @('--probe', 'fit')
+          $offers = @($f -match '^offer \d+: ')
+          foreach ($kind in 'Move to ', 'Replace ', 'Cover ') {
+            if (-not ($offers -match "^offer \d+: $kind")) { throw "the misfit offer has no $kind choice" }
+          }
+          Expect $f '^dialog window: Moorings$' 'the task dialog opened'
+          foreach ($line in $offers) {
+            $want = $line -replace '^offer ', 'dialog '
+            if (-not ($f -ccontains $want)) { throw "the dialog did not give back the choice: $line" }
+          }
+          $enter = ($f -match '^offer preferred: ')[0] -replace '^offer preferred: ', 'dialog enter: '
+          if (-not ($f -ccontains $enter)) { throw "Anchor alone did not give the preferred choice" }
+          Expect $f '^dialog cancel: none$' 'Cancel gives no choice'
+          Write-Host "  check: the fit dialog offers Move, Replace and Cover, gives back each one picked, the preferred one on Anchor alone, and none on Cancel"
+
+          Write-Host "probe staymenu"
+          $s = Probe @('--probe', 'staymenu', '--seconds', '15')
+          Expect $s '^clicked: notepad\.exe$' 'the click reached Notepad under Slots, Left top'
+          Expect $s '^reopened: \[x\] notepad\.exe$' 'the Left top folder opened again with Notepad checked'
+          Expect $s '^menu after: closed$' 'the reopened folder closed on cancel'
+          Expect $s '^saved left top: notepad\.exe$' 'the click anchored Notepad'
+          Write-Host "  check: anchoring from the menu opens the folder again with the change shown"
           Stop-Process -Id $pad.Id
 
           function Hotkeys([string[]] $geo) {

@@ -136,9 +136,9 @@ each part.
 - The apps in a slot share it in the order chosen. Swap with, or Move left and right (up and down in
   a stacked slot), change it. An app that will not shrink to its share keeps its size and the others
   share the rest. Each app's smallest and largest size is learned and kept across relaunches.
-- Anchoring tries the app at its tile size first. On the Mac, an app that does not fit gets a
+- Anchoring tries the app at its tile size first. An app that does not fit gets a
   question with its sizes, offering only answers that work: Move to a slot where it fits, Replace an
-  app, or Cover the slot. Cancel anchors nothing. Windows anchors at once for now.
+  app, or Cover the slot. Cancel anchors nothing.
 - Cover the slot, or Option-click on an anchored window's green button: the app takes the whole slot
   over the others. Clicking one of them sends it to the Dock, and switching to it brings it back.
 - A slot that cannot fit all its apps tiles those that fit and minimizes the rest until there is
