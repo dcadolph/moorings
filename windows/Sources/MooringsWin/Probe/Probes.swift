@@ -27,6 +27,8 @@ let probes: [String: Probe] = [
     "menu": probeMenu,
     "pointermenu": probePointerMenu,
     "tray": probeTray,
+    "fit": probeFit,
+    "staymenu": probeStayMenu,
     "hotkeys": probeHotkeys,
     "altgr": probeAltGr,
     "hold": probeHold,

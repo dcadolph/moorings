@@ -52,7 +52,8 @@ Run it
 What it does
 
 - Slots: in the tray menu, choose an app for Left top, Left bottom, Right top or Right
-  bottom. Moorings holds its window in that strip.
+  bottom. Moorings holds its window in that strip. An app that does not fit asks first:
+  move it to a slot where it fits, replace an app, or cover the slot.
 - Any other window that lands on a strip is pushed back into the channel.
 - Moving a held window by hand releases it, but it stays out of the other side's strip.
   Ctrl+Alt+Backspace on it puts it back.

@@ -111,7 +111,8 @@ widest display when no ultrawide is attached. It runs on Windows 11 and lives in
 area.
 
 - Anchor an app from the tray menu to Left top, Left bottom, Right top or Right bottom, and its
-  window stays in that strip.
+  window stays in that strip. The slot's folder opens again after each change, and an app that does
+  not fit asks first, offering only the answers that work, as on the Mac.
 - Any other window that lands on a strip goes back into the channel. A held window moved by hand
   is released, kept out of the other side's strip, and Ctrl+Alt+Backspace puts it back.
 - Most of the Mac's default keymap on Ctrl+Alt: Ctrl+Alt+Left gives a window the channel's left
@@ -476,11 +477,11 @@ width to the channel. Widths and Heights set the strip widths and the split betw
 presets. Anchored apps that are not running open in the background at launch. Unanchor all, at the
 bottom of a slot's menu, empties it, and the menu stays open while you anchor and unanchor.
 
-Before anchoring an app on the Mac, Moorings tries it at the size its tile would be. When it will
+Before anchoring an app, Moorings tries it at the size its tile would be. When it will
 not fit, a question says what it needs and what the slot has, such as "Wyze needs 788 x 816. Top
 left has 462 x 705 beside iTerm and Bitwarden.", and offers only the answers that work: Move to a
 slot where it fits, Replace an app whose place would make room, or Cover the slot. Cancel anchors
-nothing. Windows anchors at once for now.
+nothing. Windows asks the same question in the tray.
 
 A cover takes the whole slot over the slot's other apps. Clicking one of them sends the cover to
 the Dock, and switching to its app brings it back. Cover the slot in the app's menu, or
