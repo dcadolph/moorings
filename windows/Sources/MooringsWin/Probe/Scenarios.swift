@@ -254,12 +254,24 @@ extension WinHost: ScenarioHost {
     }
 
     // shot copies the virtual desktop with GDI into name.png in the report folder and returns the
-    // file's name, nil when there is no folder or the copy failed. A picture with every pixel black
-    // prints a line, since a headless desktop can give one.
+    // file's name, nil when there is no folder or the copy failed. A monitor attached a moment ago
+    // reads black until Windows paints it, so a black copy is taken again every quarter second for
+    // up to three seconds, and a line says how long it waited. One still black then prints a line.
     func shot(_ name: String) -> String? {
-        guard let shots, let picture = desktopPixels() else { return nil }
-        if !picture.pixels.enumerated().contains(where: { $0.offset % 4 != 3 && $0.element != 0 }) {
+        guard let shots else { return nil }
+        let black = { (p: [UInt8]) in !p.enumerated().contains(where: { $0.offset % 4 != 3 && $0.element != 0 }) }
+        var tries = 0
+        var copy = desktopPixels()
+        while let got = copy, black(got.pixels), tries < 12 {
+            Sleep(250)
+            tries += 1
+            copy = desktopPixels()
+        }
+        guard let picture = copy else { return nil }
+        if black(picture.pixels) {
             print("scenarios: the picture for \(name) is black")
+        } else if tries > 0 {
+            print("scenarios: the picture for \(name) came after \(tries * 250) ms")
         }
         let file = "\(name).png"
         let data = PNG.encode(width: picture.w, height: picture.h, pixels: picture.pixels, red: 2, blue: 0)
