@@ -290,7 +290,9 @@ final class InputDone: @unchecked Sendable {
     }
 }
 
-// desktopPixels copies the virtual desktop into 4 bytes a pixel, blue first, top row first.
+// desktopPixels copies the virtual desktop into 4 bytes a pixel, blue first, top row first. It copies
+// into a DIB section, as ffmpeg's gdigrab does: with only the virtual monitors attached, a bitmap
+// made compatible with the screen and read back with GetDIBits comes out black.
 func desktopPixels() -> (w: Int, h: Int, pixels: [UInt8])? {
     let x = GetSystemMetrics(SM_XVIRTUALSCREEN), y = GetSystemMetrics(SM_YVIRTUALSCREEN)
     let w = GetSystemMetrics(SM_CXVIRTUALSCREEN), h = GetSystemMetrics(SM_CYVIRTUALSCREEN)
@@ -298,13 +300,6 @@ func desktopPixels() -> (w: Int, h: Int, pixels: [UInt8])? {
     defer { _ = ReleaseDC(nil, screen) }
     guard let memory = CreateCompatibleDC(screen) else { return nil }
     defer { _ = DeleteDC(memory) }
-    guard let bitmap = CreateCompatibleBitmap(screen, w, h) else { return nil }
-    defer { _ = DeleteObject(UnsafeMutableRawPointer(bitmap)) }
-    let old = SelectObject(memory, UnsafeMutableRawPointer(bitmap))
-    // 0x00CC0020 is SRCCOPY and 0x40000000 is CAPTUREBLT, which takes layered windows too.
-    let copied = BitBlt(memory, 0, 0, w, h, screen, x, y, DWORD(0x00CC_0020 | 0x4000_0000))
-    _ = SelectObject(memory, old)
-    guard copied else { return nil }
     var info = BITMAPINFO()
     info.bmiHeader.biSize = DWORD(MemoryLayout<BITMAPINFOHEADER>.size)
     info.bmiHeader.biWidth = w
@@ -312,10 +307,16 @@ func desktopPixels() -> (w: Int, h: Int, pixels: [UInt8])? {
     info.bmiHeader.biPlanes = 1
     info.bmiHeader.biBitCount = 32
     info.bmiHeader.biCompression = 0
-    var pixels = [UInt8](repeating: 0, count: Int(w) * Int(h) * 4)
-    let rows = pixels.withUnsafeMutableBytes {
-        GetDIBits(memory, bitmap, 0, UINT(h), $0.baseAddress, &info, 0)
-    }
-    guard rows == h else { return nil }
+    var bits: UnsafeMutableRawPointer?
+    guard let bitmap = CreateDIBSection(screen, &info, 0, &bits, nil, 0), let bits else { return nil }
+    defer { _ = DeleteObject(UnsafeMutableRawPointer(bitmap)) }
+    let old = SelectObject(memory, UnsafeMutableRawPointer(bitmap))
+    // 0x00CC0020 is SRCCOPY and 0x40000000 is CAPTUREBLT, which takes layered windows too.
+    let copied = BitBlt(memory, 0, 0, w, h, screen, x, y, DWORD(0x00CC_0020 | 0x4000_0000))
+    _ = GdiFlush()
+    _ = SelectObject(memory, old)
+    guard copied else { return nil }
+    let count = Int(w) * Int(h) * 4
+    let pixels = Array(UnsafeRawBufferPointer(start: bits, count: count))
     return (Int(w), Int(h), pixels)
 }
