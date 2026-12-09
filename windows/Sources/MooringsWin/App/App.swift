@@ -34,6 +34,8 @@ final class App {
     private(set) lazy var drag = WinDrag(app: self)
     // buttons runs the actions bound to the extra mouse buttons and the caption buttons.
     private(set) lazy var buttons = WinButtons(app: self)
+    // edges moves the edge windows share for all of them while the edge resize keys are held.
+    private(set) lazy var edges = WinEdges(app: self)
     // footprint shows where a dragged window will land.
     let footprint = WinFootprint()
     // screens reads the attached monitors.
@@ -94,12 +96,16 @@ final class App {
         engine.listen()
         if hooksMouse {
             mouse.handler = { [unowned self] message, p in mouseEvent(message, p) }
-            WinMouseHook.takes = { [unowned self] number, p in buttons.takes(number, at: p) }
+            WinMouseHook.takes = { [unowned self] number, p in
+                edges.takes(number, at: p) || buttons.takes(number, at: p)
+            }
+            WinMouseHook.freed = { [unowned self] number in edges.freed(number) }
             mouse.start()
         }
         defer {
             mouse.stop()
             WinMouseHook.takes = { _, _ in false }
+            WinMouseHook.freed = { _ in }
             events.stop()
             if stop != 0 {
                 _ = KillTimer(nil, stop)
@@ -109,7 +115,7 @@ final class App {
         engine.wake()
         var msg = MSG()
         while GetMessageW(&msg, nil, 0, 0) {
-            if mouse.deliver(msg) || buttons.deliver(msg) {
+            if mouse.deliver(msg) || buttons.deliver(msg) || edges.deliver(msg) {
                 continue
             }
             if msg.message == UINT(WM_HOTKEY), msg.hwnd == nil {
@@ -132,14 +138,16 @@ final class App {
         }
     }
 
-    // mouseEvent hands one hook message to what follows the pointer: the drag, the stash, and the
-    // tiler, which floats a tiled window the owner moved or sized by hand once the button comes up.
+    // mouseEvent hands one hook message to what follows the pointer: the drag, the shared edge, the
+    // stash, and the tiler, which floats a tiled window the owner moved or sized by hand once the
+    // button comes up.
     private func mouseEvent(_ message: UINT, _ p: SnapPoint) {
         pointer.hooked = Point(x: p.x, y: p.y)
         defer { pointer.hooked = nil }
         switch message {
         case UINT(WM_MOUSEMOVE):
             drag.pointer(p)
+            edges.moved(p)
             pointer.moved?()
         case UINT(WM_LBUTTONDOWN):
             engine.stasher.clicked(Point(x: p.x, y: p.y))

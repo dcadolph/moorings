@@ -37,6 +37,7 @@ let probes: [String: Probe] = [
     "login": probeLogin,
     "quit": probeQuit,
     "drag": probeDrag,
+    "edges": probeEdges,
     "stash": probeStash,
     "organize": probeOrganize,
     "sizes": probeSizes,
