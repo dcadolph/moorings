@@ -475,6 +475,26 @@ jobs:
           Expect $s '^menu after: closed$' 'the reopened folder closed on cancel'
           Expect $s '^saved left top: notepad\.exe$' 'the click anchored Notepad'
           Write-Host "  check: anchoring from the menu opens the folder again with the change shown"
+
+          Write-Host "probe edges with two stand-in windows"
+          $edgeStands = @(1..2 | ForEach-Object { Start-Process $exe -ArgumentList @('--probe', 'stand', '--seconds', '120') -PassThru })
+          Start-Sleep -Seconds 3
+          # EdgeMoved reports whether the drag moved the shared edge 80 px right for both windows: the left
+          # one 80 wider from the same left edge, the right one starting 80 further with the same right edge.
+          function EdgeMoved($lines) {
+            $a0 = Rect ($lines -match '^before a: ')[0] 'before a: '
+            $b0 = Rect ($lines -match '^before b: ')[0] 'before b: '
+            $a1 = Rect ($lines -match '^after a: ')[0] 'after a: '
+            $b1 = Rect ($lines -match '^after b: ')[0] 'after b: '
+            if ([Math]::Abs($a0[0] + $a0[2] - $b0[0]) -gt 1) { throw "the windows share no edge before the drag: $($a0 -join ' ') and $($b0 -join ' ')" }
+            ([Math]::Abs($a1[0] - $a0[0]) -le 1) -and ([Math]::Abs($a1[2] - $a0[2] - 80) -le 1) -and
+              ([Math]::Abs($b1[0] - $b0[0] - 80) -le 1) -and ([Math]::Abs(($b1[0] + $b1[2]) - ($b0[0] + $b0[2])) -le 1)
+          }
+          $edgeArgs = @('--probe', 'edges', '--seconds', '5', '--app', '\mooringswin.exe')
+          if (-not (EdgeMoved (Probe $edgeArgs))) { throw "Ctrl+Alt on the shared edge did not move it 80 px for both windows" }
+          if (EdgeMoved (Probe ($edgeArgs + @('--no-keys')))) { throw "the drag moved the edge for both windows with no key held, so the check proves nothing" }
+          Write-Host "  check: Ctrl+Alt on a shared edge moves it 80 px for both windows, and the same drag with no key does not"
+          $edgeStands | ForEach-Object { Stop-Process -Id $_.Id -ErrorAction SilentlyContinue }
           Stop-Process -Id $pad.Id
 
           function Hotkeys([string[]] $geo) {
