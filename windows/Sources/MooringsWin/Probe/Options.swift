@@ -60,6 +60,8 @@ struct ProbeOptions {
     var reset = false
     // noHook runs the drag probe without the mouse hook, its negative control.
     var noHook = false
+    // noKeys makes the edges probe drag the shared edge with no key held, its negative control.
+    var noKeys = false
     // noSwallow lets the presses the buttons probe binds reach the window with no action, its negative
     // control.
     var noSwallow = false
@@ -170,6 +172,8 @@ struct ProbeOptions {
                 break
             case "--no-hook":
                 noHook = true
+            case "--no-keys":
+                noKeys = true
             case "--no-swallow":
                 noSwallow = true
             case "--no-altgr":

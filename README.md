@@ -151,6 +151,9 @@ area.
   Mac. Import settings file reads a file exported from Moorings on a Mac or Windows, and Export
   settings file writes one either can import.
 - Pause and Launch at login are in the tray menu, and so are strip widths on an ultrawide.
+- Shared edge resize, as on the Mac: name its keys under `overlay.edgeResize` in the settings
+  file, such as `["ctrl", "alt"]`, then hold them and drag an edge windows share, and every window
+  along that line resizes as one divider. Off until keys are named. Anchored windows stay put.
 - Custom sizes from the settings file show in a Custom sizes folder in the tray menu, and the gap
   applies to them as on the Mac. A shortcut set for `show-menu` opens the tray menu at the
   pointer, and the window in front keeps the foreground once the menu closes.

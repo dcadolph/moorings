@@ -61,7 +61,7 @@ each part.
   grows and shrinks from its nearest corner. Off until you pick keys. Anchored windows stay put.
 - Shared edge resize: pick the keys in Settings > Behavior, hold them and drag an edge windows
   share, and every window along that line resizes as one divider, such as all four panes of a grid.
-  Off until you pick keys.
+  Off until you pick keys. On Windows the keys go in the settings file.
 - Undo move and Redo move step a window back through its last ten moves by moorings and forward
   again, each window on its own.
 - Quick positions: move the front window to an edge, a corner or the center without resizing it.

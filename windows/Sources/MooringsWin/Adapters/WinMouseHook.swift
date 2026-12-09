@@ -47,6 +47,9 @@ final class WinMouseHook {
     // calls it, which can happen while a pass waits on another process's window, so it may only read
     // and queue.
     nonisolated(unsafe) static var takes: (Int, POINT) -> Bool = { _, _ in false }
+    // freed hears the number of a button whose release the hook swallowed. The callback calls it, so
+    // it may only read and queue.
+    nonisolated(unsafe) static var freed: (Int) -> Void = { _ in }
     // swallowing is false only in the buttons probe's negative control, which lets taken presses pass
     // and runs no action for them, so the hook's return is all that differs from a normal press.
     nonisolated(unsafe) static var swallowing = true
@@ -103,7 +106,11 @@ final class WinMouseHook {
     // it, and a release goes only when its own press did, so a lost release cannot eat a later one.
     private static func swallows(_ message: WPARAM, _ info: MSLLHOOKSTRUCT) -> Bool {
         guard let button = button(message, data: info.mouseData) else { return false }
-        guard button.down else { return swallowed.remove(button.number) != nil }
+        guard button.down else {
+            guard swallowed.remove(button.number) != nil else { return false }
+            freed(button.number)
+            return true
+        }
         swallowed.remove(button.number)
         let start = GetTickCount64()
         let taken = takes(button.number, info.pt)
