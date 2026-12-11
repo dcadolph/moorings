@@ -163,6 +163,19 @@ final class Tray {
                 items.append(.separator)
                 items += back + corner
             }
+            if !current.isEmpty {
+                items.append(.separator)
+                for bundle in current {
+                    for other in SlotKey.allCases where other != key {
+                        let room = anchored.apps(other).count < SlotKey.capacity
+                        items.append(
+                            MenuItem(
+                                title: "Move \(appName(bundle)) to \(other.title.lowercased())"
+                                    + (room ? "" : " (full)"),
+                                enabled: room, command: .slot(other, bundle)))
+                    }
+                }
+            }
             if current.count > 1 {
                 items.append(.separator)
                 for bundle in current {

@@ -723,7 +723,8 @@ public final class Anchors {
     }
 
     // add puts bundle last in the slot key and reports whether it is there. An app already in
-    // another slot moves. A full slot takes nothing.
+    // another slot moves there, still a cover if it was one, and forgets the spot it was dragged to
+    // in its old slot. A full slot takes nothing.
     @discardableResult
     public func add(_ key: SlotKey, _ bundle: String) -> Bool {
         guard !bundle.isEmpty else { return false }
@@ -731,8 +732,16 @@ public final class Anchors {
             return true
         }
         guard apps(key).count < SlotKey.capacity else { return false }
+        let moving = slot(of: bundle) != nil
+        let cover = isCover(bundle)
         unanchor(bundle)
         choices.slots[key] = apps(key) + [bundle]
+        if cover {
+            choices.covers.append(bundle)
+        }
+        if moving {
+            clearSpot(bundle)
+        }
         return true
     }
 

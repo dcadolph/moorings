@@ -254,3 +254,25 @@ final class DragRig {
     #expect(rig.follower.trace.contains("first read fell back to scan"), "\(rig.follower.trace)")
     #expect(rig.follower.drop == .zone("left-half"))
 }
+
+// An anchored window dragged with option onto another slot's strip moves its app there, still anchored,
+// and the next pass puts it in the new slot rather than letting it go as moved by hand.
+@Test @MainActor func testDragOptionMovesAnchoredApp() {
+    let rig = DragRig(
+        Choices(slots: [.rightTop: ["com.example.pad", "com.example.b"]], widths: Widths(left: 27, right: 35)))
+    rig.windows.add(bundle: "com.example.b", frame: Frame(x: 1300, y: 300, w: 700, h: 500))
+    rig.engine.moor()
+    let before = rig.windows.frame(rig.id)
+    #expect(before?.x == 2236.0 && before?.y == 25.0)
+    rig.drag(DragRig.path(Point(x: 1600, y: 415), Point(x: 2800, y: 1000)), held: .option)
+    #expect(rig.follower.drop == .park("right-bottom"))
+    rig.follower.ended(held: .option)
+    #expect(rig.anchors.choices.slots[.rightBottom] == ["com.example.pad"])
+    #expect(rig.anchors.apps(.rightTop) == ["com.example.b"])
+    rig.clock.advance(by: 5)
+    rig.engine.moor()
+    #expect(rig.anchors.justReleased.isEmpty)
+    #expect(rig.anchors.slot(of: "com.example.pad") == .rightBottom)
+    let got = rig.windows.frame(rig.id)
+    #expect(got?.x == 2236.0 && got?.w == 1204.0 && (got?.y ?? 0) > 700)
+}

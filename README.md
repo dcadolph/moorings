@@ -205,7 +205,7 @@ How Moorings compares with every other Mac window manager, row by row with a che
 
 The menu rebuilds each time it opens. From the top: an update offer when one is waiting, the
 Pause Moorings toggle (Resume Moorings while paused), Re-moor now,
-Anchor or Unanchor the front app, Cast off this window, a Re-moor entry for each released app,
+Anchor the front app, or Move to another slot and Unanchor while it is anchored, Cast off this window, a Re-moor entry for each released app,
 then the Anchored apps, Window, Lift, Workspaces, Profiles, Widths and Heights folders, Settings,
 Start Moorings at login, Check for Updates…, Check for updates automatically, Install updates
 automatically, Tip the harbormaster, and Quit. Quit pulls the sailboat under the water before
@@ -453,7 +453,7 @@ Anchored apps, strip sizes, ignored apps, custom sizes and workspaces stay.
 Drag a window to an edge or corner of any display and a footprint shows where it lands. Edges
 give halves, corners quarters, the top edge maximizes, and the bottom edge gives thirds. On the
 ultrawide the strips stand in for the screen edges. Hold Option while dropping a window on a
-strip to anchor its app in that slot. Window > Snap windows by dragging turns it off.
+strip to anchor its app in that slot, or to move an anchored app there. Window > Snap windows by dragging turns it off.
 
 Settings > Snapping changes the map on every display but the ultrawide: the action for each edge
 and corner on landscape and portrait displays, areas that never snap, keys that must be held to
@@ -479,6 +479,11 @@ relaunches. A slot alone on its side takes the full height. A side with nothing 
 width to the channel. Widths and Heights set the strip widths and the split between rows, with
 presets. Anchored apps that are not running open in the background at launch. Unanchor all, at the
 bottom of a slot's menu, empties it, and the menu stays open while you anchor and unanchor.
+
+To move an anchored app to another slot, pick Move to and the slot in its menu, or in the front
+app's entry at the top of the Moorings menu, or hold Option and drop its window on that slot's
+strip. It stays anchored the whole time, still covers if it covered, and gets the same question as
+anchoring when it does not fit. The Windows tray lists Move entries in each slot's folder.
 
 Before anchoring an app, Moorings tries it at the size its tile would be. When it will
 not fit, a question says what it needs and what the slot has, such as "Wyze needs 788 x 816. Top

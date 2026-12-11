@@ -855,3 +855,27 @@ func passAgain(_ anchors: Anchors, _ world: inout TestWorld) {
     anchors.raiseCover("w", minimized: [w])
     #expect(anchors.sunk.isEmpty)
 }
+
+// Swift only: anchoring an app already in another slot moves it there without unanchoring first. Its
+// window goes to the new slot at the next pass, a cover stays a cover, the spot it was dragged to in
+// the old slot is forgotten, and a full slot takes nothing.
+@Test func testSlotTilesMoveAnchoredApp() {
+    let (anchors, world0, ids) = tiled([.leftTop: ["a", "b"], .rightTop: ["r"], .rightBottom: ["x", "y", "z"]])
+    var world = world0
+    #expect(world.frame(ids["b"]!).x < 1382)
+    anchors.choices.spots["b"] = Frame(x: 100, y: 100, w: 600, h: 400)
+    #expect(anchors.add(.rightTop, "b"))
+    #expect(anchors.slot(of: "b") == .rightTop)
+    #expect(anchors.apps(.leftTop) == ["a"])
+    #expect(anchors.apps(.rightTop) == ["r", "b"])
+    #expect(anchors.choices.spots["b"] == nil)
+    world.clock += 1
+    world.pass(anchors)
+    #expect(world.frame(ids["b"]!).x >= 3440 - 1792)
+    #expect(!anchors.add(.rightBottom, "a"))
+    #expect(anchors.slot(of: "a") == .leftTop)
+    anchors.choices.covers = ["a"]
+    #expect(anchors.add(.leftBottom, "a"))
+    #expect(anchors.isCover("a"))
+    #expect(anchors.slot(of: "a") == .leftBottom)
+}
