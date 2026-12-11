@@ -442,6 +442,21 @@ jobs:
           }
           Write-Host "  check: with no running apps each slot holds only Empty"
 
+          Write-Host "probe menu with notepad.exe anchored left top and right bottom full"
+          $c = Get-Content $file -Raw | ConvertFrom-Json
+          $c | Add-Member -NotePropertyName slots -NotePropertyValue ([pscustomobject]@{ 'left-top' = @('notepad.exe'); 'right-bottom' = @('a.exe', 'b.exe', 'c.exe') }) -Force
+          $c | ConvertTo-Json -Depth 32 | Set-Content $file
+          $menu = Probe @('--probe', 'menu', '--no-apps')
+          $slots = Slots $menu
+          foreach ($to in @('left bottom', 'right top')) {
+            if (-not ($slots['Left top'] -contains "Move notepad.exe to $to")) { throw "Left top offers no Move notepad.exe to $to" }
+          }
+          if (-not ($slots['Left top'] -contains 'Move notepad.exe to right bottom (full) (off)')) { throw "Left top does not show right bottom full and off" }
+          if ($slots['Left top'] -contains 'Move notepad.exe to left top') { throw "Left top offers a move to itself" }
+          $c.slots = [pscustomobject]@{}
+          $c | ConvertTo-Json -Depth 32 | Set-Content $file
+          Write-Host "  check: an anchored app offers a move to each other slot, a full one off"
+
           Write-Host "probe tray"
           $t = Probe @('--probe', 'tray')
           Expect $t '^icon: loaded$' 'the embedded icon decoded'

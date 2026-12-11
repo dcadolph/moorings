@@ -320,14 +320,18 @@ struct MenuBuilder {
             bundle != Bundle.main.bundleIdentifier
         else { return nil }
         let name = front.localizedName ?? bundle
-        if anchors.slot(of: bundle) != nil {
-            return ActionItem(
-                "Unanchor \(name)", tip: "Free the place \(name) holds. Its window stays where it is.", stays: true
-            ) {
-                anchors.unanchor(bundle)
-                app.engine.save()
-                notifyPaused("\(name) is unanchored")
-            }
+        if let at = anchors.slot(of: bundle) {
+            var items = moveItems(bundle, name: name, from: at)
+            items.append(.separator())
+            items.append(
+                ActionItem(
+                    "Unanchor \(name)", tip: "Free the place \(name) holds. Its window stays where it is.", stays: true
+                ) {
+                    anchors.unanchor(bundle)
+                    app.engine.save()
+                    notifyPaused("\(name) is unanchored")
+                })
+            return folder("\(name) in \(at.title.lowercased())", items)
         }
         let targets = SlotKey.allCases.map { key in
             let current = anchors.apps(key)
@@ -517,6 +521,11 @@ struct MenuBuilder {
                 anchors.toggleCover(bundle)
                 app.engine.save()
             })
+        if let at = anchors.slot(of: bundle) {
+            items.append(.separator())
+            items.append(contentsOf: moveItems(bundle, name: name, from: at))
+            items.append(.separator())
+        }
         items.append(
             ActionItem("Unanchor", tip: "Free the place \(name) holds. Its window stays where it is.", stays: true) {
                 anchors.unanchor(bundle)
@@ -531,6 +540,31 @@ struct MenuBuilder {
             ? "\(name) is anchored here."
             : "\(name) is anchored here but not running. Its first window will take its place."
         return entry
+    }
+
+    // moveItems builds a Move to entry for each slot but from, the slot bundle holds now. Each moves
+    // the app there without unanchoring it, asking first when it does not fit, and keeps it a cover
+    // if it covers. A full slot is listed but disabled.
+    private func moveItems(_ bundle: String, name: String, from: SlotKey) -> [NSMenuItem] {
+        SlotKey.allCases.filter { $0 != from }.map { key in
+            let current = anchors.apps(key)
+            let full = current.count >= SlotKey.capacity
+            let place = key.title.lowercased()
+            let tip =
+                full
+                ? "This slot holds \(SlotKey.capacity) apps. Unanchor one to make room."
+                : current.isEmpty
+                    ? "Move \(name) from \(from.title.lowercased()) to the empty \(place) slot."
+                    : "Move \(name) from \(from.title.lowercased()) to \(place), beside \(names(current))."
+            return ActionItem("Move to \(place)" + (full ? " (full)" : ""), tip: tip, enabled: !full, stays: true) {
+                asking(key, bundle) {
+                    guard anchors.add(key, bundle) else { return }
+                    app.engine.save()
+                    app.engine.wake()
+                    notifyPaused("\(name) is moved to the \(place) slot")
+                }
+            } as NSMenuItem
+        }
     }
 
     // lock adds bundle to the slot key and opens it behind the menu, which stays open for more

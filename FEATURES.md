@@ -150,6 +150,9 @@ each part.
   stays up until you click an anchored app it covers, with a one-time message saying how to bring it
   back. Drag it and it keeps that spot. Back to its corner forgets the spot. It moves into its tile
   when room opens, and what is up or down survives a Moorings restart.
+- Move to another slot from the app's menu, the front app's entry, or an Option-drop on that slot's
+  strip, without unanchoring. A cover stays a cover, and the fit question asks first when needed.
+  The Windows tray lists Move entries in each slot's folder.
 - Unanchor all empties a slot. The menu stays open while you anchor and unanchor.
 - Nothing is anchored until you choose an app, so a first start moves no window. One message
   says how to anchor the first app.
