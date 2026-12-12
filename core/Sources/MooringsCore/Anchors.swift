@@ -413,6 +413,9 @@ public struct WindowInfo: Equatable, Sendable {
 public struct Scene: Sendable {
     // screen is the host display's usable frame, nil when none is attached.
     public var screen: Frame?
+    // usable lists every display's usable frame, so a pin moved to another display's tiling layout
+    // is found there. Empty means the host's alone.
+    public var usable: [Frame]
     // isUltrawide reports whether the host display is an ultrawide.
     public var isUltrawide: Bool
     // hostScale is how many of the host's frame units make one point.
@@ -428,10 +431,11 @@ public struct Scene: Sendable {
 
     // init builds a scene.
     public init(
-        screen: Frame?, isUltrawide: Bool = true, hostScale: Double = 1, windows: [WindowInfo],
-        focused: WindowID? = nil, mouseHeld: Bool = false, now: Double
+        screen: Frame?, usable: [Frame] = [], isUltrawide: Bool = true, hostScale: Double = 1,
+        windows: [WindowInfo], focused: WindowID? = nil, mouseHeld: Bool = false, now: Double
     ) {
         self.screen = screen
+        self.usable = usable
         self.isUltrawide = isUltrawide
         self.hostScale = hostScale
         self.windows = windows
@@ -613,6 +617,18 @@ public final class Anchors {
     public var activatedApp: String?
     // dragging reports whether a pass saw the mouse button down since the last pass that acted.
     var dragging = false
+    // pointerDragged reports whether the pointer traveled with a button down since the last pass that
+    // acted, so only a pin the owner dragged is released, never one that shifts on its own.
+    var pointerDragged = false
+    // shortcutHeld reports whether a key a window shortcut holds is down now: Control, Option or Fn.
+    var shortcutHeld = false
+    // shortcutPressed reports whether such a key went down since the last pass that acted.
+    var shortcutPressed = false
+    // handMoved reports whether the pass under way may take a pin off its place as the owner's own
+    // move: the pointer dragged, or a shortcut key was held, since the last pass that acted.
+    var handMoved = false
+    // tilingAreas is the usable frames the pass under way matches native tiling layouts in.
+    var tilingAreas: [Frame] = []
     // seenAt records where each free window was left by the last pass that acted.
     var seenAt: [WindowID: Frame] = [:]
     // hung holds the free windows the owner dropped by hand, which may hang off the channel bottom.
@@ -1464,10 +1480,10 @@ public final class Anchors {
 
     // moor returns the moves that put every pin in its slot, or over the channel while lifted, and
     // every free window on the ultrawide in the channel. An anchored app's other windows are free
-    // windows, and an open or save panel is never moved. A pin the owner moved by hand is released
-    // and left alone. Native fullscreen is turned back into a slot or a channel fill when the
-    // choices say so. Nothing moves while paused, while the mouse button is down, or without an
-    // ultrawide.
+    // windows, and an open or save panel is never moved. A pin the owner moved off its place, by a
+    // pointer drag, a shortcut or a native tiling layout, is released and left alone. Native
+    // fullscreen is turned back into a slot or a channel fill when the choices say so. Nothing
+    // moves while paused, while the mouse button is down, or without an ultrawide.
     public func moor(_ scene: Scene) -> [Move] {
         justReleased = []
         justPutAway = []
@@ -1485,6 +1501,10 @@ public final class Anchors {
         guard !scene.mouseHeld, let screen = scene.screen else { return [] }
         let dropped = dragging
         dragging = false
+        handMoved = pointerDragged || shortcutPressed || shortcutHeld
+        pointerDragged = false
+        shortcutPressed = false
+        tilingAreas = scene.usable.isEmpty ? [screen] : scene.usable
         now = scene.now
         let all = pins()
         var shown: Set<String> = []

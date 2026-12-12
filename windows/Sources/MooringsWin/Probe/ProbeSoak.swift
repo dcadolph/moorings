@@ -3,6 +3,7 @@ import WinSDK
 
 import MooringsCore
 import MooringsEngine
+import MooringsTesting
 
 // probeSoak pins the open Notepad to the left top slot and the open Edge to the right top slot in a
 // fresh choices file, runs the app's loop once for --minutes, and from a scheduler reads both pins
@@ -183,8 +184,9 @@ final class Soak {
         return true
     }
 
-    // nudge moves a pin, Notepad and Edge in turn, the nudge distance right and down, expects the
-    // engine to release it, then puts it back the way the Restore action does and expects it home.
+    // nudge drags a pin, Notepad and Edge in turn, the nudge distance right and down with the
+    // pointer traveling as a hand drag does, expects the engine to release it, then puts it back the
+    // way the Restore action does and expects it home.
     private func nudge() {
         let id = pins[nudges % pins.count]
         nudges += 1
@@ -193,7 +195,10 @@ final class Soak {
             return
         }
         released.remove(id)
-        app.windows.move(id, to: Frame(x: f.x + Self.nudge, y: f.y + Self.nudge, w: f.w, h: f.h))
+        app.engine.drag.handDrag(at: Point(x: f.x + f.w / 2, y: f.y + 10)) {
+            app.windows.move(id, to: Frame(x: f.x + Self.nudge, y: f.y + Self.nudge, w: f.w, h: f.h))
+        }
+        app.engine.wake()
         steps.schedule(at: App.now + Self.releaseSeconds) { [unowned self] in
             guard released.contains(id) else {
                 fail("soak \(minute): pin \(hex(id)) not back: released false at \(show(id))")

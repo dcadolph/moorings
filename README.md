@@ -546,11 +546,13 @@ names the app and disables the presets that would squeeze it.
 
 ### Lift and release
 
-Click an anchored window's green button, or use the Lift folder, to lift it over its strip and
-the channel at full height. Click again to lower it. Drag an anchored window away and Moorings
-lets it go, with a banner that says to click its green button or press Restore. The Re-moor entry
-and Re-moor now also bring it back. A window let go this way can cover its own strip and the
-channel but not the other side's strip. Drag it over and it comes back to that strip's edge.
+Click an anchored window's green button, or use the Lift folder, to lift it over its strip and the
+channel at full height. Click again to lower it. Drag an anchored window away, move it with a
+keyboard shortcut, or tile it with macOS's own tiling, and Moorings lets it go, with a banner that
+says to click its green button or press Restore. An app that nudges its own window a few points
+stays anchored and is put back. The Re-moor entry and Re-moor now also bring it back. A window let
+go this way can cover its own strip and the channel but not the other side's strip. Drag it over
+and it comes back to that strip's edge.
 
 ### The channel
 

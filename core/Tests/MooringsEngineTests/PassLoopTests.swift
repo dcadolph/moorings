@@ -113,7 +113,7 @@ final class PassRig {
     #expect(f.map { abs($0.x + $0.w - (rig.slot.x + rig.slot.w)) <= 1 } == true)
 }
 
-// A pin moved by hand is released, and the banner names the restore shortcut.
+// A pin dragged by hand is released, and the banner names the restore shortcut.
 @Test func testPassReleasedNotifies() {
     let rig = PassRig()
     var released: [WindowID] = []
@@ -122,7 +122,9 @@ final class PassRig {
     rig.passes.moor()
     rig.clock.advance(by: 3)
     rig.passes.moor()
-    rig.windows.nudge(id, to: Frame(x: 900, y: 200, w: 700, h: 600))
+    rig.engine.drag.handDrag(at: Point(x: 1000, y: 210)) {
+        rig.windows.nudge(id, to: Frame(x: 900, y: 200, w: 700, h: 600))
+    }
     rig.passes.moor()
     #expect(released == [id])
     let key = Bindings(rig.anchors.choices).map["restore"].map { "<\($0.key)>" }

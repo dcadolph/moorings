@@ -157,6 +157,17 @@ public final class Stage {
         engine.platform.windows.frame(id)
     }
 
+    // handDrag moves the window with id by hand the way a person drags it: the follower hears a press
+    // on its title bar, the host moves it, the pointer travels with the button down, the follower
+    // hears the release and a pass wakes. It reports whether the host moved the window.
+    func handDrag(_ id: WindowID) -> Bool {
+        guard let f = frame(id) else { return false }
+        var moved = false
+        engine.drag.handDrag(at: Point(x: f.x + f.w / 2, y: f.y + 10)) { moved = host.nudge(id) }
+        engine.wake()
+        return moved
+    }
+
     // hostFrame returns the host display's usable frame, or records that it has none.
     func hostFrame() -> Frame? {
         guard let wide = host.screens().hostFrame else {

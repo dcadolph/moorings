@@ -65,6 +65,13 @@ extension Anchors {
     // capMargin is how many points short of a move a window must land on an axis for the shortfall to
     // count as the app's largest size, past what a window snapping to its character grid falls short.
     static let capMargin = 48.0
+    // tilingSlack is how far in points an edge may sit from a native tiling cell and still be on it,
+    // past the margins tiled windows keep when the system adds them.
+    static let tilingSlack = 16.0
+    // shortcutKeys lists the keys whose hold marks a move as the owner's. Command alone is left out,
+    // since Command-Tab and app commands bring apps forward, and an app coming forward may shift its
+    // own window, which is drift and not a move.
+    static let shortcutKeys: Modifiers = [.control, .option, .function, .rightControl, .rightOption]
     // pendingSeconds is how long a window leaving fullscreen waits for its fill.
     static let pendingSeconds = 5.0
 
@@ -168,6 +175,49 @@ extension Anchors {
             choices.appSizes[bundle] = Floor(w: min(known.w, fl.w), h: min(known.h, fl.h))
             sizesChanged = true
         }
+    }
+
+    // modifiersChanged takes the modifier keys held now, so a pin a keyboard shortcut moves, which
+    // holds no mouse button, is released rather than put back as drift.
+    public func modifiersChanged(_ held: Modifiers) {
+        shortcutHeld = !held.isDisjoint(with: Self.shortcutKeys)
+        if shortcutHeld {
+            shortcutPressed = true
+        }
+    }
+
+    // tilingCell returns the native tiling cell frame f sits on in one of areas, each edge within
+    // tilingSlack: the whole area, a half or a quarter. It returns nil when f is on none.
+    static func tilingCell(_ f: Frame, _ areas: [Frame]) -> Frame? {
+        for a in areas {
+            let (hw, hh) = (a.w / 2, a.h / 2)
+            let xs = [(a.x, a.w), (a.x, hw), (a.x + hw, a.w - hw)]
+            let ys = [(a.y, a.h), (a.y, hh), (a.y + hh, a.h - hh)]
+            for (x, w) in xs {
+                for (y, h) in ys {
+                    let c = Frame(x: x, y: y, w: w, h: h)
+                    if abs(f.x - c.x) <= tilingSlack, abs(f.y - c.y) <= tilingSlack,
+                        abs(f.x + f.w - c.x - c.w) <= tilingSlack, abs(f.y + f.h - c.y - c.h) <= tilingSlack
+                    {
+                        return c
+                    }
+                }
+            }
+        }
+        return nil
+    }
+
+    // tiledByHand reports whether frame f landed on a native tiling cell that from was not on, as the
+    // system's tiling shortcuts and menu put a window.
+    func tiledByHand(_ f: Frame, from: Frame) -> Bool {
+        guard let cell = Self.tilingCell(f, tilingAreas) else { return false }
+        return Self.tilingCell(from, tilingAreas) != cell
+    }
+
+    // dragged notes that the pointer traveled with a button down, so the next pass that acts may
+    // release a pin found off its place.
+    public func dragged() {
+        pointerDragged = true
     }
 
     // learn raises the saved size of bundle to floor on each axis floor is larger, and marks the
@@ -290,8 +340,9 @@ extension Anchors {
             last?.at = w.frame
             placed[w.id]?.at = w.frame
         }
-        if let last, now - last.t > Self.releaseGrace, !Actions.near(w.frame, last.at, tolerance: Self.tolerance),
-            !released.contains(w.id)
+        if let last, now - last.t > Self.releaseGrace,
+            !Actions.near(w.frame, last.at, tolerance: Self.tolerance), !released.contains(w.id),
+            handMoved || tiledByHand(w.frame, from: last.at)
         {
             released.insert(w.id)
             lifted.remove(w.id)

@@ -689,17 +689,33 @@ private func pinRig() -> (EngineRig, WindowID, Frame) {
 @Test func testEngineMovedPinWithoutScreenChangeIsReleased() {
     let (rig, slack, _) = pinRig()
     let moved = Frame(x: 1600, y: 100, w: 800, h: 600)
-    rig.windows.nudge(slack, to: moved)
+    rig.engine.drag.handDrag(at: Point(x: 1700, y: 110)) { rig.windows.nudge(slack, to: moved) }
     rig.engine.moor()
     #expect(rig.engine.anchors.isReleased(slack))
     #expect(rig.windows.frame(slack) == moved)
+}
+
+// Test 25b: A pin that shifts while the owner clicks without dragging is not released and is put
+// back on its strip, so a click that makes an app nudge its own window never lets it go.
+@Test func testEngineClickShiftedPinIsNotReleased() {
+    let (rig, slack, strip) = pinRig()
+    let p = Point(x: strip.x + 100, y: strip.y + 10)
+    rig.engine.drag.began(moving: false, at: p)
+    rig.windows.nudge(slack, to: Frame(x: strip.x, y: strip.y + 3, w: strip.w, h: strip.h - 3))
+    rig.engine.drag.moved(Point(x: p.x + 1, y: p.y), held: [])
+    rig.engine.drag.ended(held: [])
+    rig.engine.moor()
+    #expect(!rig.engine.anchors.isReleased(slack))
+    #expect(near(rig.windows.frame(slack), strip), "\(String(describing: rig.windows.frame(slack)))")
 }
 
 // Test 26: A pin released by hand stays released through a display change on the same host, and a
 // change of host anchors it again on the new host's strip.
 @Test func testEngineHostChangeAnchorsAReleasedPin() {
     let (rig, slack, _) = pinRig()
-    rig.windows.nudge(slack, to: Frame(x: 1600, y: 100, w: 800, h: 600))
+    rig.engine.drag.handDrag(at: Point(x: 1700, y: 110)) {
+        rig.windows.nudge(slack, to: Frame(x: 1600, y: 100, w: 800, h: 600))
+    }
     rig.engine.moor()
     #expect(rig.engine.anchors.isReleased(slack))
     rig.screens.screens = Screens(

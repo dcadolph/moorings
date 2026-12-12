@@ -54,6 +54,9 @@ public final class DragFollower {
     private var screen: Int?
     // at is where the button went down, nil when the platform did not say.
     private var at: Point?
+    // origin is where the pointer was when the drag began, the first point heard when the platform
+    // did not say, so travel from it marks a real drag rather than a click.
+    private var origin: Point?
     // placedFrame is the frame the dragged window's last action gave it, nil unless the window still
     // sat there when the drag began.
     private var placedFrame: Frame?
@@ -89,6 +92,7 @@ public final class DragFollower {
         given = window
         self.moving = moving
         self.at = at
+        origin = at
         if moving == false {
             done = true
         } else if window != nil, !anchors.choices.paused {
@@ -99,6 +103,15 @@ public final class DragFollower {
     // moved follows the pointer at p with the held modifiers, and moves the footprint when the
     // zone changes.
     public func moved(_ p: Point, held: Modifiers) {
+        if down {
+            if let o = origin {
+                if abs(p.x - o.x) + abs(p.y - o.y) >= Self.travel {
+                    anchors.dragged()
+                }
+            } else {
+                origin = p
+            }
+        }
         let option = held.contains(.option)
         let choices = anchors.choices
         guard down, !done, !choices.paused, choices.snap || choices.behavior.unsnapRestore, isMoving(p),
@@ -238,6 +251,7 @@ public final class DragFollower {
         drop = nil
         screen = nil
         at = nil
+        origin = nil
         placedFrame = nil
         stashAt = nil
     }

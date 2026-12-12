@@ -64,6 +64,13 @@ struct LiftWorld {
         windows[windows.firstIndex { $0.id == id }!].frame = frame
     }
 
+    // drag puts the window with id at frame and tells anchors the pointer dragged, as the owner
+    // dragging it by hand would.
+    mutating func drag(_ anchors: Anchors, _ id: WindowID, _ frame: Frame) {
+        set(id, frame)
+        anchors.dragged()
+    }
+
     // full puts the window with id in or out of native fullscreen.
     mutating func full(_ id: WindowID, _ on: Bool) {
         windows[windows.firstIndex { $0.id == id }!].isFullScreen = on
@@ -486,7 +493,7 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: [slack], .rightT
     let byHand = { (world: inout LiftWorld) in
         world.clock += 3
         world.pass(anchors)
-        world.set(s, moved)
+        world.drag(anchors, s, moved)
         world.pass(anchors)
     }
     byHand(&world)
@@ -505,6 +512,113 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: [slack], .rightT
     anchors.remoorNow()
     world.pass(anchors)
     #expect(world.frame(s) == leftFull)
+}
+
+// Test: A pin that shifts a few points on its own long after its grace, with no pointer drag, is
+// not released and is put back in its slot, so it still grows when its slot does.
+@Test func testLiftSelfShiftNoRelease() {
+    let anchors = liftAnchors()
+    var world = LiftWorld()
+    let s = world.add(slack, leftFull)
+    world.pass(anchors)
+    world.clock += 120
+    world.pass(anchors)
+    world.set(s, Frame(x: leftFull.x, y: leftFull.y + 3, w: leftFull.w, h: leftFull.h - 3))
+    world.pass(anchors)
+    #expect(world.released.isEmpty)
+    #expect(!anchors.isReleased(s))
+    #expect(world.frame(s) == leftFull)
+}
+
+// settledPin returns anchors and a world holding slack's pin on leftFull, past its grace.
+private func settledPin() -> (Anchors, LiftWorld, WindowID) {
+    let anchors = liftAnchors()
+    var world = LiftWorld()
+    let s = world.add(slack, leftFull)
+    world.pass(anchors)
+    world.clock += 3
+    world.pass(anchors)
+    return (anchors, world, s)
+}
+
+// Test: A pin a keyboard shortcut moves, with Control and Option held and no mouse button, is
+// released and left where the shortcut put it.
+@Test func testLiftShortcutMoveReleases() {
+    let (anchors, start, s) = settledPin()
+    var world = start
+    let moved = Frame(x: 1000, y: 200, w: 700, h: 600)
+    anchors.modifiersChanged([.control, .option])
+    world.set(s, moved)
+    world.pass(anchors)
+    #expect(world.released == [s])
+    #expect(world.frame(s) == moved)
+}
+
+// Test: A shortcut whose keys are up again before the pass still counts, since a key went down
+// since the last pass.
+@Test func testLiftShortcutReleasedKeysStillCount() {
+    let (anchors, start, s) = settledPin()
+    var world = start
+    anchors.modifiersChanged([.function])
+    anchors.modifiersChanged([])
+    world.set(s, Frame(x: 1000, y: 200, w: 700, h: 600))
+    world.pass(anchors)
+    #expect(world.released == [s])
+}
+
+// Test: Once a pass has acted after a shortcut's keys went up, a later shift on the pin's own is
+// drift again and the pin is put back.
+@Test func testLiftShortcutSpentAfterAPass() {
+    let (anchors, start, s) = settledPin()
+    var world = start
+    anchors.modifiersChanged([.control])
+    anchors.modifiersChanged([])
+    world.pass(anchors)
+    world.clock += 3
+    world.set(s, Frame(x: leftFull.x, y: leftFull.y + 3, w: leftFull.w, h: leftFull.h - 3))
+    world.pass(anchors)
+    #expect(world.released.isEmpty)
+    #expect(world.frame(s) == leftFull)
+}
+
+// Test: A pin that shifts on its own while only Command is held, as Command-Tab brings its app
+// forward, is not released and is put back.
+@Test func testLiftCommandShiftNoRelease() {
+    let (anchors, start, s) = settledPin()
+    var world = start
+    anchors.modifiersChanged([.command])
+    world.set(s, Frame(x: leftFull.x, y: leftFull.y + 3, w: leftFull.w, h: leftFull.h - 3))
+    world.pass(anchors)
+    #expect(world.released.isEmpty)
+    #expect(world.frame(s) == leftFull)
+}
+
+// Test: A pin that lands on a native tiling layout with no key and no drag the engine saw is
+// released and left there.
+@Test(arguments: [Frame(x: 0, y: 25, w: 2560, h: 1415), Frame(x: 8, y: 33, w: 2544, h: 692)])
+func testLiftNativeTileReleases(tile: Frame) {
+    let (anchors, start, s) = settledPin()
+    var world = start
+    world.set(s, tile)
+    world.pass(anchors)
+    #expect(world.released == [s])
+    #expect(world.frame(s) == tile)
+}
+
+// Test: tilingCell finds the whole area, halves and quarters within the slack, nil off them, and a
+// shift inside the cell a pin already sat on is no tiling move.
+@Test func testLiftTilingCell() {
+    let a = [wide]
+    #expect(Anchors.tilingCell(wide, a) == wide)
+    #expect(Anchors.tilingCell(Frame(x: 2560, y: 25, w: 2560, h: 1415), a) == Frame(x: 2560, y: 25, w: 2560, h: 1415))
+    #expect(Anchors.tilingCell(Frame(x: 8, y: 33, w: 2544, h: 692), a) == Frame(x: 0, y: 25, w: 2560, h: 707.5))
+    #expect(Anchors.tilingCell(Frame(x: 0, y: 740, w: 2560, h: 700), a) == Frame(x: 0, y: 732.5, w: 2560, h: 707.5))
+    #expect(Anchors.tilingCell(leftFull, a) == nil)
+    #expect(Anchors.tilingCell(Frame(x: 40, y: 25, w: 2520, h: 1415), a) == nil)
+    let anchors = liftAnchors()
+    anchors.tilingAreas = a
+    #expect(!anchors.tiledByHand(Frame(x: 0, y: 28, w: 2560, h: 1412), from: Frame(x: 0, y: 25, w: 2560, h: 1415)))
+    #expect(anchors.tiledByHand(Frame(x: 0, y: 25, w: 2560, h: 1415), from: leftFull))
 }
 
 // Swift only: a pin read back partway through its own lift animation is not released when the
@@ -530,7 +644,7 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: [slack], .rightT
     #expect(world.frame(term) == lifted)
     #expect(anchors.readBack(term) == lifted)
     let moved = Frame(x: 1200, y: 200, w: 1800, h: 900)
-    world.set(term, moved)
+    world.drag(anchors, term, moved)
     world.pass(anchors)
     #expect(world.released == [term])
     #expect(world.frame(term) == moved)
@@ -643,8 +757,8 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: [slack], .rightT
     #expect(!anchors.isLifted(s))
 }
 
-// Lua case 181: A pin released by a move it did not make keeps its green button, and a click
-// there re-moors it.
+// Lua case 181: A pin released by a hand drag keeps its green button, and a click there re-moors
+// it.
 @Test func testLiftReleasedGreenButton() {
     let anchors = liftAnchors()
     var world = LiftWorld()
@@ -657,7 +771,7 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: [slack], .rightT
     world.pass(anchors)
     world.clock += 3
     world.pass(anchors)
-    world.set(s, Frame(x: 0, y: 25, w: 5120, h: 1415))
+    world.drag(anchors, s, Frame(x: 0, y: 25, w: 5120, h: 1415))
     world.pass(anchors)
     #expect(anchors.isReleased(s))
     #expect(world.click(anchors, 60, 40) == .remoor(s))
@@ -860,8 +974,8 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: [slack], .rightT
     world.pass(anchors)
     world.clock += 3
     world.pass(anchors)
-    world.set(s, Frame(x: 2000, y: 200, w: 1200, h: 600))
-    world.set(term, Frame(x: 200, y: 100, w: 1500, h: 800))
+    world.drag(anchors, s, Frame(x: 2000, y: 200, w: 1200, h: 600))
+    world.drag(anchors, term, Frame(x: 200, y: 100, w: 1500, h: 800))
     world.pass(anchors)
     #expect(world.released == [s, term])
     #expect(world.frame(s) == Frame(x: 1616, y: 200, w: 1200, h: 600))
@@ -884,7 +998,7 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: [slack], .rightT
     world.clock += 3
     world.pass(anchors)
     let resized = Frame(x: 0, y: 25, w: 400, h: 1000)
-    world.set(s, resized)
+    world.drag(anchors, s, resized)
     world.pass(anchors)
     #expect(world.released == [s])
     #expect(world.frame(s) == resized)
@@ -907,10 +1021,10 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: [slack], .rightT
     world.clock += 3
     world.pass(anchors)
     let away = Frame(x: 6000, y: 100, w: 1200, h: 600)
-    world.set(s, away)
+    world.drag(anchors, s, away)
     world.windows[world.windows.firstIndex { $0.id == s }!].onHost = false
     let over = Frame(x: 2000, y: 200, w: 1200, h: 600)
-    world.set(second, over)
+    world.drag(anchors, second, over)
     world.pass(anchors)
     #expect(world.released == [s, second])
     #expect(world.frame(s) == away)
@@ -927,7 +1041,7 @@ func liftAnchors(_ choices: Choices = Choices(slots: [.leftTop: [slack], .rightT
     world.clock += 3
     world.pass(anchors)
     world.minSize[s] = (w: 3000, h: 100)
-    world.set(s, Frame(x: 1000, y: 200, w: 3000, h: 600))
+    world.drag(anchors, s, Frame(x: 1000, y: 200, w: 3000, h: 600))
     world.pass(anchors)
     #expect(world.frame(s) == Frame(x: -184, y: 200, w: 3000, h: 600))
     let moves = world.moves[s]

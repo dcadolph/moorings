@@ -2,12 +2,13 @@ import MooringsCore
 import MooringsEngine
 
 extension Scenarios {
-    // nudgedPinReleasesInGrace moves a pin by hand once its 2 s grace is over and proves the pass
-    // releases it within 1 s, once, and leaves it where the hand put it for 2 s.
+    // nudgedPinReleasesInGrace drags a pin by hand once its 2 s grace is over, the pointer traveling
+    // with the button down, and proves the pass releases it within 1 s, once, and leaves it where the
+    // hand put it for 2 s.
     static func nudgedPinReleasesInGrace(_ s: Stage) {
         guard let (pad, _, at) = s.pin() else { return }
         _ = s.host.wait(until: at + graceSeconds) { false }
-        guard s.host.nudge(pad.id) else {
+        guard s.handDrag(pad.id) else {
             s.fail("the host moves the pin by hand", "window \(pad.id) not moved")
             return
         }

@@ -216,6 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tap.onOther = { [weak self] button, down in self?.mouseButton(button, down: down) ?? false }
         tap.onFlags = { [weak self] flags, p in
             let m = Modifiers(flags: flags)
+            self?.engine.anchors.modifiersChanged(m)
             self?.engine.overlay.flagsChanged(m, at: Point(x: p.x, y: p.y))
             self?.engine.hover.flagsChanged(m, at: Point(x: p.x, y: p.y))
         }
