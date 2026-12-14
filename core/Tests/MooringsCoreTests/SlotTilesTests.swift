@@ -760,6 +760,29 @@ func passAgain(_ anchors: Anchors, _ world: inout TestWorld) {
     #expect(anchors.choices.spots.isEmpty)
 }
 
+// Swift only: a visitor with a spot comes back from the Dock onto that spot in one move, never by
+// way of its slot's tile.
+@Test func testSlotTilesVisitRisesAtItsSpot() {
+    var (anchors, world, ids) = leftOutWorld()
+    let c = ids["c"]!
+    let spot = Frame(x: 2000, y: 200, w: 512, h: 707)
+    anchors.choices.spots["c"] = spot
+    let before = world.moves[c, default: 0]
+    anchors.activatedApp = "c"
+    passAgain(anchors, &world)
+    #expect(world.frame(c) == spot)
+    #expect(world.moves[c, default: 0] == before + 1)
+}
+
+// Swift only: a launch opens the anchored apps waiting for a window but not one Moorings sent to the
+// Dock, since opening a running app asks it for its window and brings the sunk one back up.
+@Test func testSlotTilesLaunchLeavesASunkAppDown() {
+    let (anchors, world, ids) = leftOutWorld()
+    #expect(world.minimized.map(\.id) == [ids["c"]!])
+    anchors.launch(now: world.clock)
+    #expect(Set(anchors.opening()) == ["a", "b", "d"])
+}
+
 // Swift only: a visitor moved with the mouse up is put back where Moorings had it, and sets no spot.
 @Test func testSlotTilesMoveWithoutTheMouseIsPutBack() {
     var (anchors, world, ids) = leftOutWorld()

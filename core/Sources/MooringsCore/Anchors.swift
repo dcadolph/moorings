@@ -868,9 +868,10 @@ public final class Anchors {
         }
     }
 
-    // opening returns the anchored apps still waiting for a window, in slot order.
+    // opening returns the anchored apps still waiting for a window, in slot order. An app Moorings
+    // sent to the Dock is not waiting, since opening it would bring its window back up.
     public func opening() -> [String] {
-        pins().map(\.bundle).filter { openedAt[$0] != nil }
+        pins().map(\.bundle).filter { openedAt[$0] != nil && !sunk.values.contains($0) }
     }
 
     // remoorNow forgets the windows on hold, the learned sizes, the visit spots, the releases and the
@@ -1712,7 +1713,9 @@ public final class Anchors {
                 continue
             }
             rising[id] = now
-            moves.append(Move(id: id, frame: tileAreas[bundle] ?? ch, restore: true))
+            let saved = visiting.contains(bundle) ? choices.spots[bundle] : nil
+            let spot = saved.flatMap { Self.within($0, screen) ? $0 : nil }
+            moves.append(Move(id: id, frame: spot ?? tileAreas[bundle] ?? ch, restore: true))
         }
         clamped = clamped.filter { seen.contains($0.key) }
         bursts = bursts.filter { seen.contains($0.key) }
