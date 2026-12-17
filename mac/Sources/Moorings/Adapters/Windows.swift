@@ -530,11 +530,21 @@ final class Windows {
 
     // unminimize brings the window with id back from the Dock without activating its app, then
     // places it at frame. A window this session never read, such as one Moorings minimized before it
-    // restarted, is found through its app first.
+    // restarted, is found through its app first. A window it cannot find or bring back is logged.
     func unminimize(_ id: WindowID, to frame: Frame) {
-        guard let el = elements[id] ?? adopt(id) else { return }
+        let cached = elements[id] != nil
+        guard let el = elements[id] ?? adopt(id) else {
+            let pid = Self.ownerPid(id)
+            logger.notice(
+                "window \(id): restore found no element, owner \(pid.map(String.init) ?? "unlisted", privacy: .public), stalled \(pid.map(self.stalled) ?? false)"
+            )
+            return
+        }
         Windows.roundTrips += 1
-        AXUIElementSetAttributeValue(el, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        let err = AXUIElementSetAttributeValue(el, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        if err != .success {
+            logger.notice("window \(id): restore refused, error \(err.rawValue), cached \(cached)")
+        }
         move(id, to: frame)
     }
 
@@ -567,10 +577,17 @@ final class Windows {
     }
 
     // ownerPid returns the process that owns the window with id, on screen or not, nil when the window
-    // server does not list it.
+    // server does not list it. Asking for the one window answers only for a window on screen, so a
+    // minimized window or one on another Space is found in the full list.
     nonisolated static func ownerPid(_ id: WindowID) -> pid_t? {
-        let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(id)) as? [[String: Any]]
-        return list?.first?[kCGWindowOwnerPID as String] as? pid_t
+        let one = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(id)) as? [[String: Any]]
+        if let pid = one?.first?[kCGWindowOwnerPID as String] as? pid_t {
+            return pid
+        }
+        let all =
+            CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        let entry = all?.first { ($0[kCGWindowNumber as String] as? WindowID) == id }
+        return entry?[kCGWindowOwnerPID as String] as? pid_t
     }
 
     // title returns the title of the window with id, nil when the window is gone or its title is empty.

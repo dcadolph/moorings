@@ -68,6 +68,21 @@ import MooringsCore
     #expect(Windows.onScreen(WindowID(UInt32.max)) == nil)
 }
 
+// A window off screen, as a minimized one is after a restart, is still traced to the process that
+// owns it, so it can be found and brought back. A window never shown is off screen and moves nothing.
+@MainActor @Test func testOwnerPidFindsAnOffscreenWindow() {
+    _ = NSApplication.shared
+    let w = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered,
+        defer: false)
+    w.isReleasedWhenClosed = false
+    defer { w.close() }
+    let id = WindowID(w.windowNumber)
+    #expect(!w.isVisible)
+    #expect(Windows.ownerPid(id) == getpid())
+    #expect(Windows.ownerPid(WindowID(UInt32.max)) == nil)
+}
+
 // A press over a stalled app's window is named from the window server list without asking the app,
 // and the stall lapses after stallSeconds so the app is asked again.
 @MainActor @Test func testHitNamesAStalledAppsWindowFromTheList() {
