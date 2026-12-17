@@ -902,3 +902,20 @@ func passAgain(_ anchors: Anchors, _ world: inout TestWorld) {
     #expect(anchors.isCover("a"))
     #expect(anchors.slot(of: "a") == .leftBottom)
 }
+
+// Swift only: Command-Tab to a sunk app after Moorings restarted and settled brings it back.
+@Test func testSlotTilesVisitAfterRestartSettles() throws {
+    var (anchors, world, ids) = leftOutWorld()
+    let kept = try JSONDecoder().decode(Visits.self, from: JSONEncoder().encode(anchors.visits))
+    let choices = try JSONDecoder().decode(Choices.self, from: JSONEncoder().encode(anchors.choices))
+    let restarted = Anchors(choices: choices)
+    restarted.resume(kept)
+    for _ in 0..<3 {
+        passAgain(restarted, &world)
+    }
+    #expect(world.minimized.map(\.id) == [ids["c"]!])
+    restarted.activatedApp = "c"
+    passAgain(restarted, &world)
+    #expect(world.minimized.isEmpty)
+    #expect(restarted.visiting == ["c"])
+}

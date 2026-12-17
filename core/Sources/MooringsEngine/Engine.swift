@@ -225,6 +225,7 @@ public final class Engine {
     // up or goes down on the next pass even when its window is minimized, by Moorings or by the owner.
     public func activated(_ bundle: String?) {
         guard let bundle else { return }
+        platform.log.trace(.passes, "activated \(bundle): down \(anchors.isDown(bundle))")
         anchors.activatedApp = bundle
         let seen = anchors.coverWindows(bundle)
         if !seen.isEmpty {
